@@ -248,8 +248,9 @@ body.resting main{padding-bottom:110px}
   <section id="progress" hidden>
     <h2 style="font-size:24px" id="progTitle">Progress</h2>
     <div class="card">
-      <div class="row" style="justify-content:space-between"><h3>Bench strength</h3><div class="legend"><span>Joel</span><span>Logan</span></div></div>
-      <p class="note" style="margin:2px 0 6px">Estimated one-rep max from each heavy bench day.</p>
+      <div class="row" style="justify-content:space-between"><h3>Progress by exercise</h3><div class="legend"><span>Joel</span><span>Logan</span></div></div>
+      <div class="row" style="gap:8px;margin:8px 0"><select id="chEx" aria-label="Exercise" style="flex:2"></select><select id="chMet" aria-label="Measure" style="flex:1"><option value="e1">Est. max</option><option value="top">Top weight</option><option value="vol">Volume</option><option value="reps">Total reps</option></select></div>
+      <p class="note" id="chNote" style="margin:2px 0 6px"></p>
       <div id="bench"></div>
     </div>
     <div class="card">
@@ -740,20 +741,33 @@ function updPracPlates(){for(const p of P){const w=num(pw(p)),el=$('#pp-'+p);if(
 
 /* ===== progress: bench strength chart and run list ===== */
 const e1=(w,r)=>r>=1&&r<=12?w*(1+r/30):0;
-function renderBench(){const pts={j:[],l:[]};
-  for(const s of [...sessions].reverse())for(const l of s.lifts||[])if(l.ex==='heavy')for(const p of P){const d=l[p];if(!d)continue;const w=num(d.w);const m=Math.max(0,...(d.r||[]).map(r=>e1(w,+r)));if(m)pts[p].push({date:s.date,v:m})}
-  const all=[...pts.j,...pts.l];if(all.length<2){$('#bench').innerHTML='<div class="note">Log heavy bench to see this chart.</div>';return}
+const MET={e1:'Estimated one-rep max from each workout (best set).',top:'Heaviest weight used each workout.',vol:'Weight × reps added up over every set.',reps:'Every rep added up over all sets.'};
+function unitOf(ex){let u='lb';for(const s of sessions)for(const l of s.lifts||[])if(l.ex===ex)for(const p of P){const w=String(l[p]?.w||'');if(/p(lates?)?\s*$/i.test(w))return 'plates';if(/s\s*$/i.test(w))u='lb each'}return u}
+const chName={};function chartExList(){const seen=new Map();for(const s of sessions)for(const l of s.lifts||[])if(P.some(p=>l[p]?.r?.length&&num(l[p].w))){const k=EXBY[l.ex]?l.ex:'x:'+(l.name||l.ex);chName[k]=EXBY[l.ex]?.name||l.name||l.ex;seen.set(k,(seen.get(k)||0)+1)}
+  const ids=[...seen.keys()];const order=EX.map(e=>e.id);ids.sort((a,b)=>(order.indexOf(a)+1||999)-(order.indexOf(b)+1||999));return ids}
+let lastChOpts='';
+function renderBench(){const ids=chartExList(),sel=$('#chEx'),met=$('#chMet');
+  const opts=ids.map(id=>`<option value="${esc(id)}">${esc(chName[id])}</option>`).join('');
+  if(opts!==lastChOpts){lastChOpts=opts;sel.innerHTML=opts}
+  const want=ls.get('sm-chex','heavy');sel.value=ids.includes(want)?want:(ids[0]||'');met.value=ls.get('sm-chmet','e1');
+  const ex=sel.value,m=met.value,unit=unitOf(ex),u=m==='reps'?'reps':m==='vol'&&unit==='plates'?'plate-reps':unit;$('#chNote').textContent=MET[m];
+  const pts={j:[],l:[]};
+  for(const s of [...sessions].reverse())for(const l of s.lifts||[])if((EXBY[l.ex]?l.ex:'x:'+(l.name||l.ex))===ex)for(const p of P){const d=l[p];if(!d)continue;const w=num(d.w),rs=(d.r||[]).map(Number).filter(x=>x>0);if(!rs.length)continue;
+    const v=m==='e1'?Math.max(0,...rs.map(r=>e1(w,r))):m==='top'?w:m==='vol'?rs.reduce((a,r)=>a+r*w,0):rs.reduce((a,r)=>a+r,0);if(v)pts[p].push({date:s.date,v})}
+  const all=[...pts.j,...pts.l];if(all.length<2||new Set(all.map(x=>x.date)).size<2){$('#bench').innerHTML=`<div class="note">Only one workout logged for this so far${all.length?': '+all.map(x=>x.v&&(NAME[pts.j.includes(x)?'j':'l']+' '+fmt(Math.round(x.v))+' '+u)).join(', '):''}. The chart starts after the next one.</div>`;return}
   const ds=all.map(x=>Date.parse(x.date)),t0=Math.min(...ds),t1=Math.max(...ds);
-  const lo=Math.floor((Math.min(...all.map(x=>x.v))-15)/25)*25,hi=Math.ceil((Math.max(...all.map(x=>x.v))+15)/25)*25,step=hi-lo>200?50:25;
+  const mn=Math.min(...all.map(x=>x.v)),mx=Math.max(...all.map(x=>x.v)),raw=Math.max(1,(mx-mn)/4),mag=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw),lo=Math.max(0,Math.floor((mn-step/2)/step)*step),hi=Math.ceil((mx+step/2)/step)*step;
   const W=600,H=300,L=58,R=70,T=16,B=34,X=d=>L+(Date.parse(d)-t0)/((t1-t0)||1)*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
-  let g='';for(let v=lo;v<=hi;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${Y(v)+6}" text-anchor="end" font-size="19" style="fill:var(--mute)">${v}</text>`;
+  let g='';for(let v=lo;v<=hi;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${Y(v)+6}" text-anchor="end" font-size="19" style="fill:var(--mute)">${fmt(v)}</text>`;
   const first=all.reduce((a,x)=>x.date<a?x.date:a,all[0].date),lastD=all.reduce((a,x)=>x.date>a?x.date:a,all[0].date);
   g+=`<text x="${L}" y="${H-6}" font-size="19" style="fill:var(--mute)">${esc(nice(first))}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="19" style="fill:var(--mute)">${esc(nice(lastD))}</text>`;
   let lab='';for(const p of P){const a=pts[p];if(!a.length)continue;const col=p==='j'?'var(--joel)':'var(--logan)';
-    g+=`<polyline fill="none" stroke-width="4" stroke-linejoin="round" style="stroke:${col}" points="${a.map(x=>X(x.date)+','+Y(x.v)).join(' ')}"/>`+a.map(x=>`<circle cx="${X(x.date)}" cy="${Y(x.v)}" r="6" style="fill:${col}"><title>${NAME[p]} ${esc(nice(x.date))}: ~${Math.round(x.v)} lb</title></circle>`).join('');
-    const z=a.at(-1);g+=`<text x="${X(z.date)+10}" y="${Y(z.v)+7}" font-size="21" font-weight="600" style="fill:var(--ink)">${Math.round(z.v)}</text>`;
-    lab+=`<div class="stat"><span>${NAME[p]}</span><b>~${Math.round(z.v)} lb now · ${Math.round(z.v-a[0].v)>=0?'+':''}${Math.round(z.v-a[0].v)} since ${esc(nice(a[0].date))}</b></div>`}
-  $('#bench').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Estimated bench press max over time">${g}</svg>${lab}`}
+    g+=`<polyline fill="none" stroke-width="4" stroke-linejoin="round" style="stroke:${col}" points="${a.map(x=>X(x.date)+','+Y(x.v)).join(' ')}"/>`+a.map(x=>`<circle cx="${X(x.date)}" cy="${Y(x.v)}" r="6" style="fill:${col}"><title>${NAME[p]} ${esc(nice(x.date))}: ${fmt(Math.round(x.v))} ${u}</title></circle>`).join('');
+    const z=a.at(-1);g+=`<text x="${X(z.date)+10}" y="${Y(z.v)+7}" font-size="21" font-weight="600" style="fill:var(--ink)">${fmt(Math.round(z.v))}</text>`;
+    const dv=Math.round(z.v-a[0].v),pc=a[0].v?Math.round((z.v-a[0].v)/a[0].v*100):0;lab+=`<div class="stat"><span>${NAME[p]}</span><b>${m==='e1'?'~':''}${fmt(Math.round(z.v))} ${u} now · ${dv>=0?'+':''}${fmt(dv)} (${pc>=0?'+':''}${pc}%) since ${esc(nice(a[0].date))}</b></div>`}
+  $('#bench').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc((chName[ex]||ex)+': '+MET[m])}">${g}</svg>${lab}`}
+$('#chEx').addEventListener('change',e=>{ls.set('sm-chex',e.target.value);renderBench()});
+$('#chMet').addEventListener('change',e=>{ls.set('sm-chmet',e.target.value);renderBench()});
 function renderRunList(){const rs=[...runs].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.savedAt||0)-(a.savedAt||0));
   const h=rs.length?rs.map(r=>`<div class="stat"><span>${esc(nice(r.date))} · ${runMin(r)} min · ${fmt(r.total||0)} lb · ${fmt(rate(r))} lb/min</span><button class="btn" data-delrun="${r._id}">Delete</button></div>`).join(''):'<div class="note">No runs yet.</div>';
   if(h!==lastRuns){lastRuns=h;$('#runList').innerHTML=h}}
