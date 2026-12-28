@@ -154,6 +154,14 @@ body.resting main{padding-bottom:110px}
 .hb .chk[aria-pressed=true]{background:var(--good);border-color:var(--good);color:#fff}
 .hb .x{border:0;background:none;color:var(--mute);font-size:13px;padding:0 0 0 6px;min-height:0;cursor:pointer;text-decoration:underline}
 .hpts{font:700 28px Outfit,sans-serif}
+.ask{border-top:1px solid var(--line);padding:12px 0}
+.ask:first-child{border-top:0}
+.ask .q{white-space:pre-wrap}
+.ask .a{white-space:pre-wrap;margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--bg);border-left:3px solid var(--acc)}
+.ask .meta{font-size:13px;color:var(--mute);margin-bottom:4px}
+.ask .wait{font-size:13px;color:var(--mute);margin-top:6px}
+.ask .x{border:0;background:none;color:var(--mute);font-size:13px;padding:0 0 0 8px;min-height:0;cursor:pointer;text-decoration:underline}
+nav button .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e5383b;margin-left:5px;vertical-align:middle}
 .hweek td,.hweek th{text-align:center}.hweek td:first-child,.hweek th:first-child{text-align:left}
 .en button{min-width:44px;padding:8px 0}
 .en button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1b0d00}
@@ -193,7 +201,7 @@ body.resting main{padding-bottom:110px}
     <button role="tab" id="t-habits" aria-selected="false" data-tab="habits">Habits</button>
     <button role="tab" id="t-score" aria-selected="false" data-tab="score">Scores</button>
     <button role="tab" id="t-progress" aria-selected="false" data-tab="progress">Progress</button>
-    <button role="tab" id="t-plan" aria-selected="false" data-tab="plan">Targets</button>
+    <button role="tab" id="t-plan" aria-selected="false" data-tab="plan">Coach<span class="dot" id="askDot" hidden></span></button>
   </nav>
 </header>
 
@@ -296,6 +304,15 @@ body.resting main{padding-bottom:110px}
   </section>
 
   <section id="plan" hidden>
+    <h2 style="font-size:24px">Ask the coach</h2>
+    <div class="card">
+      <p class="note">Questions or ideas for Claude, like "Could I try heavier sets of 2–3 on bench day?" Joel asks Claude to check the app, and the answers show up here.</p>
+      <div class="days" id="askWho" role="group" aria-label="Who is asking" style="margin:8px 0"><button data-p="j" aria-pressed="false">Joel</button><button data-p="l" aria-pressed="false">Logan</button></div>
+      <div class="days" id="askKind" role="group" aria-label="Type" style="margin:0 0 8px"><button data-k="question" aria-pressed="true">Question</button><button data-k="idea" aria-pressed="false">App idea</button></div>
+      <textarea id="askTxt" maxlength="1000" placeholder="Type your question or idea" aria-label="Question or idea"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn main" id="askSend">Send</button><span class="note" id="askMsg" aria-live="polite"></span></div>
+    </div>
+    <div class="card"><h3>Questions and answers</h3><div id="askList"></div></div>
     <h2 style="font-size:24px">Target weights</h2>
     <p class="note">These update on their own when you save a workout: hit the top of the rep range on every set and the weight goes up. Edit any of them here; changes save when you leave the box.</p>
     <div id="planTables"></div>
@@ -355,7 +372,7 @@ const nice = iso=>{const [y,m,d]=iso.split('-').map(Number);return new Date(y,m-
 const ls = {get(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 let CH=+ls.get('sm-chmin',10)||10;const runMin=r=>r.mins||10;
-let habits=[],hCustom=[];
+let habits=[],hCustom=[],notes=[],askKind='question';
 let db=null, targets={}, sessions=[], runs=[], loaded={t:false,s:false,r:false};
 let draft = ls.get('bdt-draft',{day:null,v:{},note:''});
 let pdraft = ls.get('bdt-prac',{j:[],l:[],wj:'',wl:''});
@@ -420,9 +437,26 @@ $('#hList').addEventListener('input',e=>{const i=e.target.closest('input[data-h]
 function updHPts(){const raw=habitRaw(hEdit);$('#hPts').textContent=Math.min(HCAP,raw);$('#hCap').textContent=raw>HCAP?`${raw} earned, capped at ${HCAP} for the day.`:''}
 $('#hAdd').addEventListener('click',()=>{const n=$('#hNewName').value.trim();if(!n)return;const id='c'+Date.now().toString(36);hCustom=[...hCustom,{id,name:n,pts:+$('#hNewPts').value}];db.doc('meta/habits').set({list:hCustom});$('#hNewName').value='';renderHabits()});
 
+/* ===== ask the coach ===== */
+let lastAsk='';
+function renderAsk(){const me=ls.get('sm-me','');for(const b of document.querySelectorAll('#askWho button'))b.setAttribute('aria-pressed',b.dataset.p===me);
+  for(const b of document.querySelectorAll('#askKind button'))b.setAttribute('aria-pressed',b.dataset.k===askKind);
+  const xs=[...notes].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  const seen=ls.get('sm-ask-seen',0)||0,fresh=xs.filter(n=>n.answeredAt&&n.answeredAt>seen).length;
+  $('#askDot').hidden=!fresh||!$('#plan').hidden;if(!$('#plan').hidden&&fresh)ls.set('sm-ask-seen',Date.now());
+  const h=xs.length?xs.map(n=>`<div class="ask"><div class="meta">${esc(NAME[n.p]||'')} · ${n.kind==='idea'?'App idea':'Question'} · ${esc(nice(n.date||''))}${!n.answer?`<button class="x" data-askdel="${esc(n._id)}">delete</button>`:''}</div><div class="q">${esc(n.text)}</div>${n.answer?`<div class="a"><b>Claude:</b> ${esc(n.answer)}</div>`:'<div class="wait">Waiting for Claude. Ask Joel to have Claude check the app.</div>'}</div>`).join(''):'<div class="note">Nothing yet.</div>';
+  if(h!==lastAsk){lastAsk=h;$('#askList').innerHTML=h}}
+$('#askWho').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;ls.set('sm-me',b.dataset.p);hMe=b.dataset.p;renderAsk();renderHabits()});
+$('#askKind').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;askKind=b.dataset.k;renderAsk()});
+$('#askSend').addEventListener('click',async()=>{const t=$('#askTxt').value.trim(),me=ls.get('sm-me','');
+  if(!me){$('#askMsg').textContent='Tap your name first.';return}if(!t){$('#askMsg').textContent='Type something first.';return}
+  $('#askSend').disabled=true;const r=await db.collection('notes').add({p:me,kind:askKind,text:t,date:today(),createdAt:Date.now()});$('#askSend').disabled=false;
+  $('#askTxt').value='';$('#askMsg').textContent=r?.queued?'Saved on this phone. It will send when you have signal.':'Sent.'});
+$('#askList').addEventListener('click',e=>{const b=e.target.closest('[data-askdel]');if(!b)return;if(!b.dataset.armed){b.dataset.armed=1;b.textContent='tap again to delete';return}db.doc('notes/'+b.dataset.askdel).delete()});
+
 /* tabs */
 function tab(id){for(const b of document.querySelectorAll('nav button')){const on=b.dataset.tab===id;b.setAttribute('aria-selected',on);$('#'+b.dataset.tab).hidden=!on}
-  ls.set('bdt-tab',id)}
+  ls.set('bdt-tab',id);if(typeof renderAsk==='function'&&notes)renderAsk()}
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)});
 tab(ls.get('bdt-tab','today'));
 
@@ -932,6 +966,7 @@ async function start(){if(!db){db=makeDb();
     db.collection('sessions').onSnapshot(s=>{sessions=s.docs.map(d=>({...d.data(),_id:d.id})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.savedAt||0)-(a.savedAt||0));renderAll()});
     db.collection('practice').onSnapshot(s=>{runs=s.docs.map(d=>({...d.data(),_id:d.id}));if(!localStorage.getItem('sm-chmin')&&!tRun&&tLeft===CH*60){CH=nextLen();tLeft=CH*60;drawClock()}chLabels();renderAll()});
     db.collection('habits').onSnapshot(s=>{habits=s.docs.map(d=>d.data());renderAll()});
+    db.collection('notes').onSnapshot(s=>{notes=s.docs.map(d=>({...d.data(),_id:d.id}));renderAsk()});
     db.doc('meta/habits').onSnapshot(s=>{hCustom=s.exists&&Array.isArray(s.data().list)?s.data().list:[];renderHabits()});
     db.doc('meta/coach').onSnapshot(s=>{coach=s.exists?String(s.data().text||''):'';renderCoach()});
     db.doc('meta/timer').onSnapshot(s=>{const t=s.exists&&s.data()||{};if((t.start||0)!==(timer.start||0)||(t.end||0)!==(timer.end||0)){timer=t;ls.set('sm-timer',t);renderTimer()}})}

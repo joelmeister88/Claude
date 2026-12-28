@@ -10,7 +10,7 @@ const { Pool } = require('pg');
 const PORT = process.env.PORT || 3000;
 const PIN = String(process.env.TEAM_PIN || '');
 const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const COLLS = new Set(['targets', 'sessions', 'practice', 'meta', 'habits']);
+const COLLS = new Set(['targets', 'sessions', 'practice', 'meta', 'habits', 'notes']);
 const PUB = path.join(__dirname, 'public');
 
 if (!process.env.DATABASE_URL) console.warn('DATABASE_URL is not set');
@@ -111,7 +111,7 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/data' && req.method === 'GET') {
         const { rows } = await pool.query('SELECT coll, id, data FROM docs ORDER BY coll, id');
-        const out = { targets: [], sessions: [], practice: [], meta: [], habits: [] };
+        const out = { targets: [], sessions: [], practice: [], meta: [], habits: [], notes: [] };
         for (const r of rows) if (out[r.coll]) out[r.coll].push({ id: r.id, data: r.data });
         return send(res, 200, out);
       }
