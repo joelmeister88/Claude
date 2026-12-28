@@ -117,6 +117,11 @@ details.opt summary{color:var(--mute)}
 @media(max-width:600px){.who{grid-template-columns:54px 84px minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-top:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7em;color:var(--mute);font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.conf{display:none}}
 [hidden]{display:none!important}
+.wt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;border-left:4px solid var(--sky)}
+.wt.late{border-left-color:var(--acc)}
+.wt .wclock{font:700 40px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;min-width:5.2ch}
+.wt.late .wclock{color:var(--acc2)}
+.wt .wmsg{flex:1 1 100%;font-size:14px;color:var(--mute)}
 .login{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--bg);padding:24px}
 .login form{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;max-width:380px;width:100%}
 .login h2{font-size:30px;margin-bottom:6px}
@@ -149,6 +154,9 @@ details.opt summary{color:var(--mute)}
   <section id="today">
     <h2 style="font-size:24px">Log a workout</h2>
     <div id="coach" class="banner" hidden style="margin-top:10px"></div>
+    <div class="card wt" id="wt" role="timer" aria-label="Workout timer"><div class="wclock" id="wtClock">0:00:00</div>
+      <div class="row"><button class="btn main" id="wtStart">Start workout</button><button class="btn main" id="wtEnd" hidden>End workout</button><button class="btn" id="wtResume" hidden>Resume</button><button class="btn" id="wtReset" hidden>Reset</button></div>
+      <div class="wmsg" id="wtMsg" aria-live="polite"></div></div>
     <div class="days" id="days"></div>
     <div id="dayNote" class="note"></div>
     <div id="exList" style="margin-top:12px"></div>
@@ -200,6 +208,7 @@ details.opt summary{color:var(--mute)}
       <div class="row" style="justify-content:space-between"><h3>10-minute team total</h3><div class="legend"><span>Joel</span><span>Logan</span></div></div>
       <div class="bars" id="bars"></div>
     </div>
+    <div class="card"><h3>Workout length</h3><div id="lens"></div></div>
     <h3 style="margin:18px 0 8px">Workout history</h3>
     <div id="hist"></div>
   </section>
@@ -346,11 +355,13 @@ $('#saveSess').addEventListener('click',async()=>{
   const btn=$('#saveSess');btn.disabled=true;$('#saveMsg').textContent='Saving…';
   try{
     const at=Date.now();celebrateAt=at;
-    await db.collection('sessions').add({date:today(),day,lifts,note:(draft.note||'').trim(),savedAt:at});
+    const tm=timer.start?{startedAt:timer.start,endedAt:timer.end||at,mins:Math.max(1,Math.round(((timer.end||at)-timer.start)/60000))}:{};
+    await db.collection('sessions').add({date:today(),day,lifts,note:(draft.note||'').trim(),savedAt:at,...tm});
+    if(timer.start)setTimer({});
     const byEx={};for(const [id,p,n] of changes){(byEx[id]??={j:tgt(id,'j'),l:tgt(id,'l')})[p]=n}
     for(const id in byEx){await db.doc('targets/'+id).set(byEx[id])}
     draft={day:null,v:{},note:''};ls.set('bdt-draft',draft);
-    $('#saveMsg').textContent=`Saved. ${changes.length?changes.length+' target'+(changes.length>1?'s':'')+' went up.':'Targets unchanged.'}`;
+    $('#saveMsg').textContent=`Saved${tm.mins?' ('+durText(tm.mins)+')':''}. ${changes.length?changes.length+' target'+(changes.length>1?'s':'')+' went up.':'Targets unchanged.'}`;
   }catch(err){$('#saveMsg').textContent='Couldn’t save ('+(err?.code||'error')+'). Your entries are still here; try again.'}
   btn.disabled=false;});
 
@@ -397,7 +408,9 @@ function renderProg(){const b=best();$('#heroRec').textContent=b?fmt(b)+' lb':'�
   if(rs.length>1){const f=rs[0].total,l=rs.at(-1).total;$('#progTitle').textContent=`Team total up ${Math.round((l-f)/f*100)}% since ${nice(rs[0].date)}`}
   const h=sessions.map(s=>{const d=DAYS.find(x=>x.id===s.day);
     const rows=(s.lifts||[]).map(l=>`<tr><td data-l="Exercise">${esc(EXBY[l.ex]?.name||l.name||l.ex)}</td>${P.map(p=>`<td data-l="${NAME[p]}">${l[p]?esc(l[p].w)+' × '+esc((l[p].r||[]).join(', ')):''}</td>`).join('')}</tr>`).join('');
-    return `<details><summary>${esc(nice(s.date))} · ${esc(d?d.name:s.day)}</summary><div class="scroll"><table class="stack"><thead><tr><th>Exercise</th><th>Joel</th><th>Logan</th></tr></thead><tbody>${rows}</tbody></table></div>${s.note?`<p class="note" style="padding:0 14px 12px">${esc(s.note)}</p>`:''}</details>`}).join('');
+    return `<details><summary>${esc(nice(s.date))} · ${esc(d?d.name:s.day)}${s.mins?' · '+durText(s.mins):''}</summary><div class="scroll"><table class="stack"><thead><tr><th>Exercise</th><th>Joel</th><th>Logan</th></tr></thead><tbody>${rows}</tbody></table></div>${s.note?`<p class="note" style="padding:0 14px 12px">${esc(s.note)}</p>`:''}</details>`}).join('');
+  const timed=sessions.filter(s=>s.mins>0);
+  $('#lens').innerHTML=timed.length?DAYS.filter(d=>d.id!=='extra').map(d=>{const xs=timed.filter(s=>s.day===d.id).slice(0,6);if(!xs.length)return `<div class="stat"><span>${d.name}</span><b>—</b></div>`;const avg=xs.reduce((a,s)=>a+s.mins,0)/xs.length;return `<div class="stat"><span>${d.name}</span><b>${durText(avg)} avg · last ${durText(xs[0].mins)}</b></div>`}).join(''):'<div class="note">Use Start workout on the Today tab. Times show here after you save.</div>';
   $('#hist').innerHTML=h||'<div class="empty">No workouts saved yet. Log one on the Today tab.</div>';}
 
 /* plan */
@@ -528,6 +541,23 @@ function renderCoach(){const c=$('#coach');c.textContent=coach;c.hidden=!coach;i
 $('#coachSave').addEventListener('click',async()=>{if(!db){$('#coachMsg').textContent='Not connected.';return}try{await db.doc('meta/coach').set({text:$('#coachTxt').value.trim()});$('#coachMsg').textContent='Saved.'}catch(e){$('#coachMsg').textContent='Couldn\u2019t save ('+(e?.code||'error')+').'}});
 drawClock();renderAll();status('Loading…');
 
+/* workout timer: shared by both phones through meta/timer */
+let timer=ls.get('sm-timer',{}),wtConfirm=0;
+function fmtDur(ms){const t=Math.max(0,Math.floor(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=t%60;return h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')}
+function durText(min){min=Math.round(min);const h=Math.floor(min/60),m=min%60;return h?(m?`${h} hr ${m} min`:`${h} hr`):`${m} min`}
+function renderTimer(){const t=timer,run=!!(t.start&&!t.end),ms=t.start?((t.end||Date.now())-t.start):0,late=run&&ms>=90*60000;
+  $('#wtClock').textContent=fmtDur(ms);
+  $('#wtStart').hidden=!!t.start;$('#wtEnd').hidden=!run;$('#wtResume').hidden=!(t.start&&t.end);$('#wtReset').hidden=!t.start;
+  $('#wtMsg').textContent=!t.start?'Tap Start when you walk in. Both phones see the same clock.':late?'Past 1 hr 30 min: skip the “If you have time” exercise.':t.end?'Stopped. This time is saved with the workout when you tap Save workout.':'Started at '+new Date(t.start).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'. Saving the workout stops the clock.';
+  $('#wt').classList.toggle('late',late)}
+async function setTimer(t){timer=t;ls.set('sm-timer',t);renderTimer();if(!db)return;try{await db.doc('meta/timer').set(t)}catch(e){}}
+$('#wtStart').addEventListener('click',()=>setTimer({start:Date.now()}));
+$('#wtEnd').addEventListener('click',()=>setTimer({start:timer.start,end:Date.now()}));
+$('#wtResume').addEventListener('click',()=>setTimer({start:timer.start}));
+$('#wtReset').addEventListener('click',()=>{if(Date.now()-wtConfirm>3000){wtConfirm=Date.now();$('#wtMsg').textContent='Tap Reset again to clear the clock.';return}setTimer({})});
+setInterval(()=>{if(timer.start&&!timer.end)renderTimer()},1000);
+renderTimer();
+
 /* data: StrengthMax server (Postgres on Neon) */
 async function api(path,opt={}){const r=await fetch(path,{credentials:'same-origin',...opt,headers:{'content-type':'application/json',...(opt.headers||{})}});
   if(r.status===401){showLogin();throw {code:'signed_out'}}if(!r.ok)throw {code:'http_'+r.status};return r.json()}
@@ -554,7 +584,8 @@ async function start(){if(!db){db=makeDb();
     db.collection('targets').onSnapshot(s=>{targets={};for(const d of s.docs)targets[d.id]=d.data();renderAll()});
     db.collection('sessions').onSnapshot(s=>{sessions=s.docs.map(d=>d.data()).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.savedAt||0)-(a.savedAt||0));renderAll()});
     db.collection('practice').onSnapshot(s=>{runs=s.docs.map(d=>d.data());renderAll()});
-    db.doc('meta/coach').onSnapshot(s=>{coach=s.exists?String(s.data().text||''):'';renderCoach()})}
+    db.doc('meta/coach').onSnapshot(s=>{coach=s.exists?String(s.data().text||''):'';renderCoach()});
+    db.doc('meta/timer').onSnapshot(s=>{const t=s.exists&&s.data()||{};if((t.start||0)!==(timer.start||0)||(t.end||0)!==(timer.end||0)){timer=t;ls.set('sm-timer',t);renderTimer()}})}
   try{await db.refresh();status('')}catch(e){}
   if(!started){started=true;setInterval(()=>{if(document.visibilityState==='visible'&&$('#login').hidden)db.refresh().catch(()=>{})},20000);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#login').hidden)db.refresh().catch(()=>{})})}}
