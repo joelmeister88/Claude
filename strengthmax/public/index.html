@@ -117,6 +117,12 @@ details.opt summary{color:var(--mute)}
 @media(max-width:600px){.who{grid-template-columns:54px 84px minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-top:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7em;color:var(--mute);font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.conf{display:none}}
 [hidden]{display:none!important}
+.card.due{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.duetag{font:600 12px Inter,sans-serif;background:var(--acc);color:#1b0d00;border-radius:6px;padding:2px 7px;margin-left:8px;vertical-align:middle;white-space:nowrap}
+.duemsg{font-size:14px;color:var(--acc2);margin:-2px 0 8px}
+.grip{gap:8px;margin:2px 0 4px}
+.grip button{min-height:40px;padding:6px 14px}
+.grip button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .wt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;border-left:4px solid var(--sky)}
 .wt.late{border-left-color:var(--acc)}
 .wt .wclock{font:700 40px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;min-width:5.2ch}
@@ -318,12 +324,31 @@ function renderExtra(){const rows=draft.extra||(draft.extra=[]);let h='';
   h+='<button class="btn main" id="addExtra" style="margin-bottom:14px">Add an exercise</button>';
   $('#exList').innerHTML=h;$('#sessNote').value=draft.note||'';
   for(const x of rows)for(const p of P)updNext(x.key,p)}
-function renderEx(){const day=curDay();if(day==='extra'){renderExtra();return}const list=EX.filter(e=>e.day===day);
+/* alternating exercises: work out from the log which one is due today */
+const ALT={legs:[['squat','deadlift']],shoulders:[['spider','hammer']]};
+const did=(s,id)=>(s.lifts||[]).some(l=>l.ex===id&&((l.j?.r||[]).length||(l.l?.r||[]).length));
+const lname2=id=>EXBY[id].name.toLowerCase();
+function altPlan(day){const skip=new Map(),due=new Map(),past=sessions.filter(s=>s.day===day);
+  for(const [a,b] of ALT[day]||[]){const s=past.find(x=>did(x,a)!==did(x,b));let d=a,o=b;if(s&&did(s,a)){d=b;o=a}
+    due.set(d,s?`Your turn: last time (${nice(s.date)}) was ${lname2(o)}.`:`Alternates with ${lname2(o)}.`);
+    skip.set(o,`Not today: you did this on ${s?nice(s.date):'the last one'}. Do ${lname2(d)} instead.`)}
+  if(day==='shoulders'){const s=past[0];
+    if(s&&did(s,'military'))skip.set('military',`Every other shoulder day: you did it ${nice(s.date)}.`);
+    else due.set('military',s?`Every other shoulder day: you skipped it ${nice(s.date)}, so it's on today.`:'Every other shoulder day.')}
+  return {skip,due}}
+function lastGrip(){for(const s of sessions)for(const l of s.lifts||[])if(l.ex==='pulldown'&&l.grip)return {g:l.grip,date:s.date};return null}
+function sugGrip(){const lg=lastGrip();return lg?(lg.g==='wide'?'close':'wide'):null}
+function curGrip(){return draft.grip||sugGrip()}
+function gripRow(){const lg=lastGrip(),sug=sugGrip(),cur=curGrip();
+  return `<div class="row grip"><span class="note">Grip</span>${['wide','close'].map(g=>`<button class="btn" data-grip="${g}" aria-pressed="${cur===g}">${g==='wide'?'Wide':'Close'}${g===sug?'<span class="duetag">Today</span>':''}</button>`).join('')}</div><div class="note">${lg?`Last back day (${nice(lg.date)}) was ${lg.g} grip.`:'Tap the grip you use. Next back day the app highlights the other one.'}</div>`}
+function exCard(e,plan){const isDue=plan.due.has(e.id),why=plan.skip.get(e.id);
+  return `<div class="card${isDue?' due':''}" data-ex="${e.id}"><h3>${esc(e.name)}${isDue?'<span class="duetag">Today</span>':''}</h3><div class="meta">${e.sets} × ${e.lo===e.hi?e.lo:e.lo+'–'+e.hi}${e.tip?' · '+esc(e.tip):''}</div>${isDue?`<div class="duemsg">${esc(plan.due.get(e.id))}</div>`:''}${why?`<div class="duemsg">${esc(why)}</div>`:''}${e.id==='pulldown'?gripRow():''}`+whoRows(e.id,e.name)+'</div>'}
+function renderEx(){const day=curDay();if(day==='extra'){renderExtra();return}const list=EX.filter(e=>e.day===day);const plan=altPlan(day);
   let h='';
   if(day==='back')h+=`<div class="card"><h3>10-minute bench challenge</h3><div class="meta">Do this first. Target: Joel ${esc(tgt('practice','j')||'—')}, Logan ${esc(tgt('practice','l')||'—')}</div><button class="btn" data-go="practice">Open the timer</button></div>`;
-  for(const e of list.filter(x=>!x.opt)){
-    h+=`<div class="card" data-ex="${e.id}"><h3>${esc(e.name)}</h3><div class="meta">${e.sets} × ${e.lo===e.hi?e.lo:e.lo+'–'+e.hi}${e.tip?' · '+esc(e.tip):''}</div>`+whoRows(e.id,e.name)+'</div>'}
-  const opt=list.filter(x=>x.opt);if(opt.length)h+=`<details class="opt"><summary>If you have time: ${opt.map(x=>esc(x.name)).join(', ')}</summary>`+opt.map(e=>`<div class="card" data-ex="${e.id}"><h3>${esc(e.name)}</h3><div class="meta">${e.sets} × ${e.lo===e.hi?e.lo:e.lo+'–'+e.hi}${e.tip?' · '+esc(e.tip):''}</div>`+whoRows(e.id,e.name)+'</div>').join('')+'</details>';
+  for(const e of list.filter(x=>!x.opt&&!plan.skip.has(x.id)))h+=exCard(e,plan);
+  const opt=list.filter(x=>x.opt&&!plan.skip.has(x.id));if(opt.length)h+=`<details class="opt"><summary>If you have time: ${opt.map(x=>esc(x.name)).join(', ')}</summary>`+opt.map(e=>exCard(e,plan)).join('')+'</details>';
+  const off=list.filter(x=>plan.skip.has(x.id));if(off.length)h+=`<details class="opt"><summary>Not today (alternates): ${off.map(x=>esc(x.name)).join(', ')}</summary>`+off.map(e=>exCard(e,plan)).join('')+'</details>';
   $('#exList').innerHTML=h;$('#sessNote').value=draft.note||'';
   for(const e of list)for(const p of P)updNext(e.id,p);}
 function readP(id,p){const w=$(`#w-${id}-${p}`)?.value??'';const r=[];for(let i=0;;i++){const el=$(`#r-${id}-${p}-${i}`);if(!el)break;const v=parseInt(el.value,10);if(v>0)r.push(v)}return {w:w.trim(),r}}
@@ -336,6 +361,7 @@ $('#exList').addEventListener('change',e=>{const m=/^sel-([a-z]+)$/.exec(e.targe
 $('#exList').addEventListener('input',e=>{const t=e.target;if(t.tagName!=='INPUT')return;
   const nm=/^nm-([a-z]+)$/.exec(t.id);if(nm){const x=xrow(nm[1]);if(x){x.name=t.value;ls.set('bdt-draft',draft)}return}draft.v[t.id]=t.value;draft.day=curDay();ls.set('bdt-draft',draft);const m=/^[wr]-([a-z]+)-([jl])/.exec(t.id);if(m)updNext(m[1],m[2])});
 $('#exList').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){tab(g.dataset.go);return}
+  const gr=e.target.closest('[data-grip]');if(gr){draft.grip=gr.dataset.grip;draft.day=curDay();ls.set('bdt-draft',draft);renderEx();return}
   if(e.target.closest('#addExtra')){const key='x'+Array.from({length:6},()=>'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random()*26)]).join('');(draft.extra||(draft.extra=[])).push({key,ex:'',name:''});draft.day='extra';ls.set('bdt-draft',draft);renderEx();$('#nm-'+key)?.focus();return}
   const rm=e.target.closest('[data-rm]');if(rm){const k=rm.dataset.rm;draft.extra=(draft.extra||[]).filter(x=>x.key!==k);for(const v of Object.keys(draft.v))if(v.includes('-'+k+'-'))delete draft.v[v];ls.set('bdt-draft',draft);renderEx();return}
   const b=e.target.closest('[data-add]');if(!b)return;const [id,p]=b.dataset.add.split('-');draft.v['n-'+id+'-'+p]=repCount(id,p)+1;ls.set('bdt-draft',draft);renderEx();$(`#r-${id}-${p}-${repCount(id,p)-1}`)?.focus()});
@@ -348,7 +374,7 @@ $('#saveSess').addEventListener('click',async()=>{
   if(!db){$('#saveMsg').textContent='Can’t save yet: not connected. Your entries are kept on this phone.';return}
   const day=curDay();const lifts=[];const changes=[];
   const items=day==='extra'?(draft.extra||[]).map(x=>({key:x.key,e:EXBY[x.ex],name:EXBY[x.ex]?.name||(x.name||'').trim()||'Exercise'})):EX.filter(x=>x.day===day).map(e=>({key:e.id,e,name:e.name}));
-  for(const it of items){const row={ex:it.e?it.e.id:'custom',name:it.name};let any=false;
+  for(const it of items){const row={ex:it.e?it.e.id:'custom',name:it.name};if(it.e?.id==='pulldown'&&curGrip())row.grip=curGrip();let any=false;
     for(const p of P){const d=readP(it.key,p);if(d.r.length){row[p]=d;any=true;if(it.e){const n=nextT(it.e,d.w,d.r);if(n!==null&&n!==tgt(it.e.id,p))changes.push([it.e.id,p,n])}}}
     if(any)lifts.push(row)}
   if(!lifts.length){$('#saveMsg').textContent='Enter some reps first.';return}
@@ -407,7 +433,7 @@ function renderProg(){const b=best();$('#heroRec').textContent=b?fmt(b)+' lb':'�
       return `<div class="bar" title="Joel ${fmt(jt)} lb, Logan ${fmt(lt)} lb"><span class="v">${fmt(r.total||jt+lt)}</span><div class="s" style="height:${(r.total||jt+lt)/max*100}%"><i style="flex:${lt};background:var(--logan)"></i><i style="flex:${jt};background:var(--joel)"></i></div><span class="d">${esc(nice(r.date))}</span></div>`}).join('')}
   if(rs.length>1){const f=rs[0].total,l=rs.at(-1).total;$('#progTitle').textContent=`Team total up ${Math.round((l-f)/f*100)}% since ${nice(rs[0].date)}`}
   const h=sessions.map(s=>{const d=DAYS.find(x=>x.id===s.day);
-    const rows=(s.lifts||[]).map(l=>`<tr><td data-l="Exercise">${esc(EXBY[l.ex]?.name||l.name||l.ex)}</td>${P.map(p=>`<td data-l="${NAME[p]}">${l[p]?esc(l[p].w)+' × '+esc((l[p].r||[]).join(', ')):''}</td>`).join('')}</tr>`).join('');
+    const rows=(s.lifts||[]).map(l=>`<tr><td data-l="Exercise">${esc(EXBY[l.ex]?.name||l.name||l.ex)}${l.grip?' ('+esc(l.grip)+')':''}</td>${P.map(p=>`<td data-l="${NAME[p]}">${l[p]?esc(l[p].w)+' × '+esc((l[p].r||[]).join(', ')):''}</td>`).join('')}</tr>`).join('');
     return `<details><summary>${esc(nice(s.date))} · ${esc(d?d.name:s.day)}${s.mins?' · '+durText(s.mins):''}</summary><div class="scroll"><table class="stack"><thead><tr><th>Exercise</th><th>Joel</th><th>Logan</th></tr></thead><tbody>${rows}</tbody></table></div>${s.note?`<p class="note" style="padding:0 14px 12px">${esc(s.note)}</p>`:''}</details>`}).join('');
   const timed=sessions.filter(s=>s.mins>0);
   $('#lens').innerHTML=timed.length?DAYS.filter(d=>d.id!=='extra').map(d=>{const xs=timed.filter(s=>s.day===d.id).slice(0,6);if(!xs.length)return `<div class="stat"><span>${d.name}</span><b>—</b></div>`;const avg=xs.reduce((a,s)=>a+s.mins,0)/xs.length;return `<div class="stat"><span>${d.name}</span><b>${durText(avg)} avg · last ${durText(xs[0].mins)}</b></div>`}).join(''):'<div class="note">Use Start workout on the Today tab. Times show here after you save.</div>';
