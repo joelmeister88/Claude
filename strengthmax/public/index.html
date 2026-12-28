@@ -24,7 +24,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-se
 h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.1;margin:0}
 .pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 .top{background:var(--sky);color:var(--skyink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 18px);padding-bottom:0}
-.top .brand{display:flex;align-items:center;gap:12px}
+.top .brand{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.instbtn{font:600 14px Inter,sans-serif;background:var(--acc);color:#1b0d00;border:0;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .top h1{font-size:clamp(26px,6vw,40px);font-weight:700;flex:1}
 .hero{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;padding-block:14px 16px}
 .hero .big{font:700 clamp(34px,9vw,56px)/1 Outfit,sans-serif}
@@ -177,10 +178,11 @@ body.resting main{padding-bottom:110px}
 </head><body>
 <div class="login" id="login" hidden><form id="loginForm"><img src="/icon-192.png" alt=""><h2>StrengthMax</h2><p class="note">Enter your team PIN. This phone stays signed in.</p>
 <input id="pin" class="pinbox" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Team PIN"><button class="btn main" style="width:100%">Sign in</button><p class="note" id="loginMsg" role="alert"></p>
+<button type="button" class="instbtn" id="instLogin" hidden style="margin-top:14px"><span aria-hidden="true">⬇</span> Install app</button>
 <p class="note" style="margin-top:14px"><b>Put it on your home screen:</b> iPhone: Safari → Share → Add to Home Screen. Android: Chrome → ⋮ → Add to Home screen (or Install app).</p></form></div>
 
 <header class="top pad">
-  <div class="brand"><h1>StrengthMax</h1></div>
+  <div class="brand"><h1>StrengthMax</h1><button class="instbtn" id="instTop" hidden><span aria-hidden="true">⬇</span> Install app</button></div>
   <div class="hero">
     <div><small id="heroRecLab">10-minute record</small><span class="big" id="heroRec">—</span></div>
     <div><small>Next up</small><span class="big" id="heroNext" style="font-size:clamp(22px,5vw,32px)">—</span></div>
@@ -942,10 +944,12 @@ start();
 (function(){const ua=navigator.userAgent||'',inApp=/FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger|Instagram|Snapchat|Line\/|wv\)/i.test(ua),
   ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/i.test(ua),
   standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-  if(standalone||!(ios||android))return;
+  if(standalone)return;
+  for(const id of ['instTop','instLogin']){const b=$('#'+id);b.hidden=false;b.addEventListener('click',()=>show(true))}
   let deferred=null;const box=document.createElement('div');box.className='inst';box.setAttribute('role','dialog');box.setAttribute('aria-label','Install StrengthMax');box.hidden=true;document.body.appendChild(box);
   const later=()=>{ls.set('sm-inst-later',Date.now());box.hidden=true};
-  function show(){if(!inApp&&Date.now()-(ls.get('sm-inst-later',0)||0)<3*864e5)return;
+  function show(force){if(!force&&!(ios||android))return;if(!force&&!inApp&&Date.now()-(ls.get('sm-inst-later',0)||0)<3*864e5)return;
+    if(force&&deferred){deferred.prompt();deferred.userChoice.catch(()=>{}).then(()=>{deferred=null});return}
     if(inApp){const url=location.href;
       box.innerHTML=android
         ?`<b>Open in Chrome to install</b>You're in Messenger's built-in browser, which can't install apps. Tap <b style="display:inline;font:inherit;font-weight:700">⋮</b> at the top right and choose <b style="display:inline;font:inherit;font-weight:700">Open in Chrome</b>, or tap the button.<div class="row"><a class="btn" id="instChrome" href="intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a><button class="btn ghost" id="instCopy">Copy link</button></div>`
@@ -955,9 +959,12 @@ start();
     if(android&&deferred){box.innerHTML=`<b>Put StrengthMax on your home screen</b>It opens full screen like a normal app.<div class="row"><button class="btn" id="instGo">Install app</button><button class="btn ghost" id="instLater">Not now</button></div>`;
       box.hidden=false;$('#instGo').addEventListener('click',async()=>{box.hidden=true;deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null});$('#instLater').addEventListener('click',later);return}
     if(ios){box.innerHTML=`<b>Put StrengthMax on your home screen</b>In Safari, tap the Share button <span aria-hidden="true">(□↑)</span>, then <b style="display:inline;font:inherit;font-weight:700">Add to Home Screen</b>.<div class="row"><button class="btn ghost" id="instLater">Got it</button></div>`;
-      box.hidden=false;$('#instLater').addEventListener('click',later)}}
+      box.hidden=false;$('#instLater').addEventListener('click',later);return}
+    if(force){box.innerHTML=android?`<b>Install from Chrome's menu</b>Tap <b style="display:inline;font:inherit;font-weight:700">⋮</b> at the top right, then <b style="display:inline;font:inherit;font-weight:700">Add to Home screen</b> or <b style="display:inline;font:inherit;font-weight:700">Install app</b>.<div class="row"><button class="btn ghost" id="instLater">Got it</button></div>`
+        :`<b>Install StrengthMax</b>In Chrome or Edge, click the install icon at the right end of the address bar, or open the browser menu and choose <b style="display:inline;font:inherit;font-weight:700">Install StrengthMax</b>. On a phone, open this page in Chrome (Android) or Safari (iPhone).<div class="row"><button class="btn ghost" id="instLater">Got it</button></div>`;
+      box.hidden=false;$('#instLater').addEventListener('click',()=>{box.hidden=true})}}
   window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;show()});
-  window.addEventListener('appinstalled',()=>{box.hidden=true});
+  window.addEventListener('appinstalled',()=>{box.hidden=true;for(const id of ['instTop','instLogin'])$('#'+id).hidden=true});
   setTimeout(show,inApp?300:2500)})();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 }
