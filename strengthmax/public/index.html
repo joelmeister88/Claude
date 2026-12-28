@@ -144,6 +144,15 @@ body.resting main{padding-bottom:110px}
 .pace.ahead{color:var(--good)}
 .pace.behind{color:var(--acc2)}
 .en{gap:6px;margin:6px 0}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.hb:first-child{border-top:0}
+.hb .pt{font-size:13px;color:var(--mute)}
+.hb input{width:96px;text-align:center}
+.hb .chk{min-width:96px}
+.hb .chk[aria-pressed=true]{background:var(--good);border-color:var(--good);color:#fff}
+.hb .x{border:0;background:none;color:var(--mute);font-size:13px;padding:0 0 0 6px;min-height:0;cursor:pointer;text-decoration:underline}
+.hpts{font:700 28px Outfit,sans-serif}
+.hweek td,.hweek th{text-align:center}.hweek td:first-child,.hweek th:first-child{text-align:left}
 .en button{min-width:44px;padding:8px 0}
 .en button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1b0d00}
 .editb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
@@ -173,6 +182,7 @@ body.resting main{padding-bottom:110px}
   <nav role="tablist">
     <button role="tab" id="t-today" aria-selected="true" data-tab="today">Today</button>
     <button role="tab" id="t-practice" aria-selected="false" data-tab="practice">Bench challenge</button>
+    <button role="tab" id="t-habits" aria-selected="false" data-tab="habits">Habits</button>
     <button role="tab" id="t-score" aria-selected="false" data-tab="score">Scoreboard</button>
     <button role="tab" id="t-progress" aria-selected="false" data-tab="progress">Progress</button>
     <button role="tab" id="t-plan" aria-selected="false" data-tab="plan">Targets</button>
@@ -232,9 +242,23 @@ body.resting main{padding-bottom:110px}
     </div>
   </section>
 
+  <section id="habits" hidden>
+    <h2 style="font-size:24px">Habits</h2>
+    <p class="note">Log the day for extra points. Up to 8 points a day, plus 5 bonus points for logging 6 or more days in a week. It saves as you tap.</p>
+    <div class="days" id="hWho" role="group" aria-label="Who is logging"><button data-p="j" aria-pressed="false">Joel</button><button data-p="l" aria-pressed="false">Logan</button></div>
+    <div class="row" style="justify-content:space-between;margin:10px 0"><button class="btn" id="hPrev" aria-label="Previous day">‹</button><b id="hDate" style="font:600 18px Outfit,sans-serif"></b><button class="btn" id="hNext" aria-label="Next day">›</button></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h3 id="hFor">Pick who you are</h3><div><span class="hpts" id="hPts">0</span> <span class="note">pts</span></div></div>
+      <div id="hList"></div><div class="note" id="hCap"></div><div class="note" id="hMsg" aria-live="polite"></div></div>
+    <div class="card"><h3>This week</h3><div id="hWeek"></div></div>
+    <details class="card"><summary>Add your own habit</summary>
+      <p class="note">A yes/no habit for both of you. Pick how many points it's worth.</p>
+      <div class="row" style="gap:8px"><input id="hNewName" placeholder="e.g. Read 20 minutes" maxlength="40" style="flex:2"><select id="hNewPts" aria-label="Points" style="flex:1"><option value="1">1 pt</option><option value="2">2 pts</option><option value="3">3 pts</option></select><button class="btn main" id="hAdd">Add</button></div>
+    </details>
+  </section>
+
   <section id="score" hidden>
     <h2 style="font-size:24px" id="scoreTitle">Scoreboard</h2>
-    <p class="note">Points come from your own progress, so a heavier lifter doesn't win by default: +1 for each set at the top of the range, +5 for earning a weight increase, +10 for a personal record, +3 for a full rotation workout, +10 for a challenge personal best or team record (judged by pounds per minute, so runs of any length compare).</p>
+    <p class="note">Points come from your own progress, so a heavier lifter doesn't win by default: +1 for each set at the top of the range, +5 for earning a weight increase, +10 for a personal record, +3 for a full rotation workout, +10 for a challenge personal best or team record (judged by pounds per minute, so runs of any length compare). Habits add up to 8 a day, plus 5 for logging 6+ days in a week.</p>
     <div class="vs" id="vsWeek"></div>
     <div class="card"><h3>Team goal</h3><div id="goal"></div></div>
     <div class="duo" id="levels"></div>
@@ -323,6 +347,7 @@ const nice = iso=>{const [y,m,d]=iso.split('-').map(Number);return new Date(y,m-
 const ls = {get(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){return f}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 let CH=+ls.get('sm-chmin',10)||10;const runMin=r=>r.mins||10;
+let habits=[],hCustom=[];
 let db=null, targets={}, sessions=[], runs=[], loaded={t:false,s:false,r:false};
 let draft = ls.get('bdt-draft',{day:null,v:{},note:''});
 let pdraft = ls.get('bdt-prac',{j:[],l:[],wj:'',wl:''});
@@ -331,6 +356,61 @@ function bump(w,inc){const m=/^\s*(\d+(?:\.\d+)?)(.*)$/.exec(String(w??''));if(!
 function nextT(ex,w,reps){const r=reps.filter(x=>x>0);if(!String(w).trim()||!r.length)return null;const top=r.length>=ex.sets&&r.every(x=>x>=ex.hi);return top?bump(w,ex.inc):String(w)}
 function num(w){const m=/^\s*(\d+(?:\.\d+)?)/.exec(String(w??''));return m?+m[1]:0}
 function status(msg){const s=$('#status');s.textContent=msg||'';s.hidden=!msg}
+
+/* ===== habits ===== */
+const HABITS=[
+  {id:'sleep',name:'Sleep last night',type:'num',unit:'hours',step:'0.5',max:16,rule:'7+ h = 2 pts · 8+ h = 3',pts:v=>v>=8?3:v>=7?2:0},
+  {id:'water',name:'Only drank water',type:'chk',rule:'2 pts',pts:v=>v?2:0},
+  {id:'steps',name:'Steps',type:'num',unit:'steps',step:'500',max:100000,rule:'8k = 1 pt · 12k = 2',pts:v=>v>=12000?2:v>=8000?1:0},
+  {id:'cardio',name:'20+ min cardio',type:'chk',rule:'2 pts',pts:v=>v?2:0},
+  {id:'protein',name:'Hit protein goal',type:'chk',rule:'1 pt',pts:v=>v?1:0},
+  {id:'stretch',name:'10 min stretching',type:'chk',rule:'1 pt',pts:v=>v?1:0},
+  {id:'noalc',name:'No alcohol',type:'chk',rule:'1 pt',pts:v=>v?1:0},
+  {id:'nojunk',name:'No junk food',type:'chk',rule:'1 pt',pts:v=>v?1:0}];
+const HCAP=8;
+function habitDefs(){return [...HABITS,...hCustom.map(c=>({id:c.id,name:c.name,type:'chk',rule:c.pts+(c.pts>1?' pts':' pt'),pts:v=>v?c.pts:0,custom:true}))]}
+function habitRaw(h){let t=0;for(const d of habitDefs()){const v=h.v?.[d.id];if(v!=null&&v!==''&&v!==false)t+=d.pts(d.type==='num'?+v:v)}return t}
+function habitPts(h){return Math.min(HCAP,habitRaw(h))}
+function habitLogged(h){return Object.values(h.v||{}).some(v=>v!==''&&v!=null&&v!==false)}
+function habitStreaks(p){const by={};for(const h of habits)if(h.p===p)by[h.date]=h;
+  const run=f=>{let best=0,cur=0;const ds=Object.keys(by).sort();if(!ds.length)return {best:0,cur:0};for(let d=ds[0];d<=today();d=addDays(d,1)){if(by[d]&&f(by[d])){cur++;best=Math.max(best,cur)}else if(d!==today())cur=0}return {best,cur}};
+  const lg=run(habitLogged);return {hLog:lg.best,hLogCur:lg.cur,hSleep:run(h=>+h.v?.sleep>=7).best,hWater:run(h=>!!h.v?.water).best}}
+let hMe=ls.get('sm-me',''),hDay=today(),hTimer=null,hEdit=null;
+const hid=(p,d)=>p+'-'+d;
+function hDoc(p,d){return habits.find(h=>h.p===p&&h.date===d)}
+function renderHabits(){
+  for(const b of document.querySelectorAll('#hWho button'))b.setAttribute('aria-pressed',b.dataset.p===hMe);
+  $('#hDate').textContent=hDay===today()?'Today':hDay===addDays(today(),-1)?'Yesterday':nice(hDay);
+  $('#hNext').disabled=hDay>=today();$('#hPrev').disabled=hDay<=addDays(today(),-6);
+  if(!hMe){$('#hFor').textContent='Pick who you are';$('#hList').innerHTML='<div class="note">Tap your name above. This phone will remember it.</div>';$('#hPts').textContent='0'}
+  else{const h=hEdit&&hEdit.p===hMe&&hEdit.date===hDay?hEdit:(hDoc(hMe,hDay)||{p:hMe,date:hDay,v:{}});
+    $('#hFor').textContent=NAME[hMe]+(hDay===today()?' today':' · '+nice(hDay));
+    const raw=habitRaw(h);$('#hPts').textContent=Math.min(HCAP,raw);
+    if(!document.activeElement||!document.activeElement.closest('#hList'))
+      $('#hList').innerHTML=habitDefs().map(d=>{const v=h.v?.[d.id];
+        const ctl=d.type==='num'?`<input type="number" inputmode="decimal" min="0" max="${d.max}" step="${d.step}" data-h="${d.id}" value="${v??''}" placeholder="${d.unit}" aria-label="${esc(d.name)} (${d.unit})">`
+          :`<button class="btn chk" data-h="${d.id}" aria-pressed="${!!v}">${v?'Done ✓':'Not yet'}</button>`;
+        return `<div class="hb"><div><b>${esc(d.name)}</b>${d.custom?`<button class="x" data-hdel="${esc(d.id)}">remove</button>`:''}<div class="pt">${esc(d.rule)}</div></div>${ctl}</div>`}).join('');$('#hCap').textContent=raw>HCAP?`${raw} earned, capped at ${HCAP} for the day.`:''}
+  renderHWeek()}
+function renderHWeek(){const wk=MON(today()),days=[...Array(7)].map((_,i)=>addDays(wk,i)).filter(d=>d<=today());
+  const A=lastA||analyze();
+  const tot=p=>days.reduce((a,d)=>{const h=hDoc(p,d);return a+(h?habitPts(h):0)},0),logged=p=>days.filter(d=>{const h=hDoc(p,d);return h&&habitLogged(h)}).length;
+  const cnt=(p,f)=>days.filter(d=>{const h=hDoc(p,d);return h&&f(h)}).length;
+  const avgSleep=p=>{const v=days.map(d=>+hDoc(p,d)?.v?.sleep).filter(x=>x>0);return v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1)+' h':'—'};
+  const rows=[['Habit points',p=>tot(p)+(logged(p)>=6?' +5':'')],['Days logged',p=>logged(p)+' / '+days.length],['Avg sleep',avgSleep],['Water-only days',p=>cnt(p,h=>h.v?.water)],['Cardio days',p=>cnt(p,h=>h.v?.cardio)],['Logging streak',p=>{const n=A.S[p].hLogCur||0;return n+(n===1?' day':' days')}]];
+  $('#hWeek').innerHTML=`<table class="hweek"><thead><tr><th></th><th>Joel</th><th>Logan</th></tr></thead><tbody>${rows.map(([n,f])=>`<tr><td>${n}</td><td>${f('j')}</td><td>${f('l')}</td></tr>`).join('')}</tbody></table>`}
+function hSave(){if(!hEdit)return;const h=hEdit;clearTimeout(hTimer);hTimer=setTimeout(async()=>{const body={p:h.p,date:h.date,v:h.v,savedAt:Date.now()};
+  const r=await db.doc('habits/'+hid(h.p,h.date)).set(body);$('#hMsg').textContent=r?.queued?'Saved on this phone. It will sync when you have signal.':'Saved.';setTimeout(()=>{if(hEdit===h)hEdit=null},1500)},500)}
+function hCur(){const h=hEdit&&hEdit.p===hMe&&hEdit.date===hDay?hEdit:(hEdit={...(hDoc(hMe,hDay)||{p:hMe,date:hDay}),v:{...(hDoc(hMe,hDay)?.v||{})}});return h}
+$('#hWho').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;hMe=b.dataset.p;ls.set('sm-me',hMe);hEdit=null;$('#hMsg').textContent='';renderHabits()});
+$('#hPrev').addEventListener('click',()=>{hDay=addDays(hDay,-1);hEdit=null;$('#hMsg').textContent='';renderHabits()});
+$('#hNext').addEventListener('click',()=>{if(hDay<today()){hDay=addDays(hDay,1);hEdit=null;$('#hMsg').textContent='';renderHabits()}});
+$('#hList').addEventListener('click',e=>{const del=e.target.closest('[data-hdel]');if(del){if(del.dataset.armed){hCustom=hCustom.filter(c=>c.id!==del.dataset.hdel);db.doc('meta/habits').set({list:hCustom});renderHabits()}else{del.dataset.armed=1;del.textContent='tap again to remove'}return}
+  const b=e.target.closest('button[data-h]');if(!b||!hMe)return;const h=hCur();h.v[b.dataset.h]=!h.v[b.dataset.h];b.setAttribute('aria-pressed',!!h.v[b.dataset.h]);b.textContent=h.v[b.dataset.h]?'Done ✓':'Not yet';
+  try{navigator.vibrate?.(15)}catch(_){}updHPts();hSave()});
+$('#hList').addEventListener('input',e=>{const i=e.target.closest('input[data-h]');if(!i||!hMe)return;const h=hCur(),d=habitDefs().find(x=>x.id===i.dataset.h);let v=i.value===''?'':Math.max(0,Math.min(d.max,+i.value));h.v[i.dataset.h]=v;updHPts();hSave()});
+function updHPts(){const raw=habitRaw(hEdit);$('#hPts').textContent=Math.min(HCAP,raw);$('#hCap').textContent=raw>HCAP?`${raw} earned, capped at ${HCAP} for the day.`:''}
+$('#hAdd').addEventListener('click',()=>{const n=$('#hNewName').value.trim();if(!n)return;const id='c'+Date.now().toString(36);hCustom=[...hCustom,{id,name:n,pts:+$('#hNewPts').value}];db.doc('meta/habits').set({list:hCustom});$('#hNewName').value='';renderHabits()});
 
 /* tabs */
 function tab(id){for(const b of document.querySelectorAll('nav button')){const on=b.dataset.tab===id;b.setAttribute('aria-selected',on);$('#'+b.dataset.tab).hidden=!on}
@@ -528,8 +608,12 @@ const BADGES=[
   {name:'400 pull',desc:'Deadlift 400+',t:s=>(s.prs.deadlift?.w||0)>=400},
   {name:'PR hunter',desc:'Set 10 personal records',t:s=>s.prList.length>=10},
   {name:'On fire',desc:'4-week streak',t:s=>s.streak.best>=4},
+  {name:'Creature of habit',desc:'Log habits 7 days in a row',t:s=>s.hLog>=7},
+  {name:'Well rested',desc:'7+ hours of sleep 7 nights in a row',t:s=>s.hSleep>=7},
+  {name:'Water week',desc:'Only water for 7 days in a row',t:s=>s.hWater>=7},
   {name:'Steel',desc:'Reach Steel level',t:s=>s.xp>=500000}
 ];
+let lastA=null;
 function analyze(){
   const S={};for(const p of P)S[p]={pts:0,week:{},month:{},mlb:{},prs:{},prList:[],xp:0,sessions:0,perfect:false,noswap:false,team:false,weeks:{}};
   const evs=[],items=[];
@@ -558,11 +642,15 @@ function analyze(){
         add(st,it,got,lb);if(got)evs.push({p,date:r.date,at:it.at,kind:'pts',v:got})}
       if(rec)evs.push({p:'team',date:r.date,at:it.at,kind:'team',text:`New team record pace: ${fmt(rt)} lb/min over ${dk} min`});
       TB.v=Math.max(TB.v,rt)}}
+  const hw={};for(const h of habits){const st=S[h.p];if(!st||!h.date)continue;const got=habitPts(h),wk=MON(h.date),mk=h.date.slice(0,7);
+    st.pts+=got;st.hpts=(st.hpts||0)+got;st.week[wk]=(st.week[wk]||0)+got;st.month[mk]=(st.month[mk]||0)+got;if(habitLogged(h))((hw[h.p]??={})[wk]??=new Set()).add(h.date)}
+  for(const p in hw)for(const wk in hw[p])if(hw[p][wk].size>=6){const st=S[p];st.pts+=5;st.hpts=(st.hpts||0)+5;st.week[wk]=(st.week[wk]||0)+5;st.month[wk.slice(0,7)]=(st.month[wk.slice(0,7)]||0)+5}
+  for(const p of P)Object.assign(S[p],habitStreaks(p));
   const now=MON(today());
   for(const p of P){const st=S[p],ws=Object.keys(st.weeks).sort();let cur=0,best=0;
     if(ws.length)for(let d=ws[0];d<=now;d=addDays(d,7)){const c=st.weeks[d]?.size||0;if(c>=3){cur++;best=Math.max(best,cur)}else if(c===0&&d!==now)cur=0}
     st.streak={cur,best};st.badges=BADGES.map(b=>({...b,on:!!b.t(st)}))}
-  teamBest=TB.v;return {S,evs,teamBest,now}}
+  teamBest=TB.v;return lastA={S,evs,teamBest,now}}
 function level(xp){let i=0;while(i+1<LEVELS.length&&xp>=LEVELS[i+1][0])i++;const lo=LEVELS[i][0],hi=LEVELS[i+1]?.[0];return {name:LEVELS[i][1],next:LEVELS[i+1]?.[1],pct:hi?(xp-lo)/(hi-lo)*100:100,left:hi?hi-xp:0}}
 function renderScore(){A=analyze();const {S,now}=A;
   const wj=S.j.week[now]||0,wl=S.l.week[now]||0;
@@ -616,7 +704,7 @@ dl={async save({filename,data}){const f=new File([data],filename,{type:'image/pn
 
 function renderAll(){renderScore();celebrate();renderDays();if(!document.activeElement||!document.activeElement.closest('#exList'))renderEx();else for(const e of EX)for(const p of P)updNext(e.id,p);
   if(!document.activeElement||!document.activeElement.closest('#pracDuo'))renderPrac();else renderPTot();
-  renderProg();if(!document.activeElement||!document.activeElement.closest('#planTables'))renderPlan();renderMore()}
+  renderProg();if(!document.activeElement||!document.activeElement.closest('#planTables'))renderPlan();renderMore();renderHabits()}
 
 /* ===== helpers added: last time, plates, warm-ups, plateaus ===== */
 let lastHist='',lastRuns='';
@@ -835,6 +923,8 @@ async function start(){if(!db){db=makeDb();
     db.collection('targets').onSnapshot(s=>{targets={};for(const d of s.docs)targets[d.id]=d.data();renderAll()});
     db.collection('sessions').onSnapshot(s=>{sessions=s.docs.map(d=>({...d.data(),_id:d.id})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.savedAt||0)-(a.savedAt||0));renderAll()});
     db.collection('practice').onSnapshot(s=>{runs=s.docs.map(d=>({...d.data(),_id:d.id}));if(!localStorage.getItem('sm-chmin')&&!tRun&&tLeft===CH*60){CH=nextLen();tLeft=CH*60;drawClock()}chLabels();renderAll()});
+    db.collection('habits').onSnapshot(s=>{habits=s.docs.map(d=>d.data());renderAll()});
+    db.doc('meta/habits').onSnapshot(s=>{hCustom=s.exists&&Array.isArray(s.data().list)?s.data().list:[];renderHabits()});
     db.doc('meta/coach').onSnapshot(s=>{coach=s.exists?String(s.data().text||''):'';renderCoach()});
     db.doc('meta/timer').onSnapshot(s=>{const t=s.exists&&s.data()||{};if((t.start||0)!==(timer.start||0)||(t.end||0)!==(timer.end||0)){timer=t;ls.set('sm-timer',t);renderTimer()}})}
   db.prime();
