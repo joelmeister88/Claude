@@ -233,7 +233,7 @@ details.opt summary{color:var(--mute)}
 const P = ['j','l'], NAME = {j:'Joel', l:'Logan'};
 const DAYS = [
   {id:'chest', name:'Chest', note:'Heavy bench → volume bench → pushdowns → flys. Skull crushers only if you have time. Rest 2–3 min on heavy, 90 s on volume.'},
-  {id:'legs', name:'Legs', note:'Hip thrusts first. Squats and deadlifts alternate each leg day. Safety bars at hole 13.'},
+  {id:'legs', name:'Legs', note:'Hip thrusts first. Deadlifts, squats and leg press take turns: one of them each leg day. Safety bars at hole 13.'},
   {id:'back', name:'Back', note:'Start with the 10-minute challenge, then rows. Pulldowns alternate wide and close grip.'},
   {id:'shoulders', name:'Shoulders', note:'Military press every other shoulder day, done first. Barbell curls right after, up 5 lb at a time. Spider and incline hammer curls alternate.'},
   {id:'extra', name:'Extra day', note:'For sessions outside the 4-day rotation. It doesn’t change which day is next. Pick a plan exercise to update its target, or choose Custom and type any name.'}
@@ -245,8 +245,9 @@ const EX = [
   {id:'flys',day:'chest',name:'Cable flys',sets:3,lo:12,hi:15,inc:1,tip:'Hands stop level with your chest'},
   {id:'skull',day:'chest',name:'Skull crushers',sets:1,lo:15,hi:25,inc:5,tip:'One set to failure',opt:true},
   {id:'hipthrust',day:'legs',name:'Hip thrusts',sets:3,lo:8,hi:12,inc:20},
-  {id:'squat',day:'legs',name:'Squats',sets:3,lo:5,hi:8,inc:10,tip:'Alternates with deadlifts'},
-  {id:'deadlift',day:'legs',name:'Deadlifts',sets:3,lo:5,hi:5,inc:10,tip:'Alternates with squats. Logan uses the 75 lb trap bar'},
+  {id:'squat',day:'legs',name:'Squats',sets:3,lo:5,hi:8,inc:10,tip:'Takes turns with deadlifts and leg press'},
+  {id:'deadlift',day:'legs',name:'Deadlifts',sets:3,lo:5,hi:5,inc:10,tip:'Takes turns with squats and leg press. Logan uses the 75 lb trap bar'},
+  {id:'legpress',day:'legs',name:'Leg press',sets:3,lo:10,hi:15,inc:20,tip:'Takes turns with deadlifts and squats. Lower back stays on the pad'},
   {id:'legcurl',day:'legs',name:'Leg curls',sets:3,lo:10,hi:15,inc:5},
   {id:'legext',day:'legs',name:'Leg extensions',sets:3,lo:10,hi:15,inc:10},
   {id:'calves',day:'legs',name:'Calf raises',sets:3,lo:12,hi:20,inc:20},
@@ -325,13 +326,15 @@ function renderExtra(){const rows=draft.extra||(draft.extra=[]);let h='';
   $('#exList').innerHTML=h;$('#sessNote').value=draft.note||'';
   for(const x of rows)for(const p of P)updNext(x.key,p)}
 /* alternating exercises: work out from the log which one is due today */
-const ALT={legs:[['squat','deadlift']],shoulders:[['spider','hammer']]};
+const ALT={legs:[['deadlift','squat','legpress']],shoulders:[['spider','hammer']]};
 const did=(s,id)=>(s.lifts||[]).some(l=>l.ex===id&&((l.j?.r||[]).length||(l.l?.r||[]).length));
 const lname2=id=>EXBY[id].name.toLowerCase();
 function altPlan(day){const skip=new Map(),due=new Map(),past=sessions.filter(s=>s.day===day);
-  for(const [a,b] of ALT[day]||[]){const s=past.find(x=>did(x,a)!==did(x,b));let d=a,o=b;if(s&&did(s,a)){d=b;o=a}
-    due.set(d,s?`Your turn: last time (${nice(s.date)}) was ${lname2(o)}.`:`Alternates with ${lname2(o)}.`);
-    skip.set(o,`Not today: you did this on ${s?nice(s.date):'the last one'}. Do ${lname2(d)} instead.`)}
+  for(const grp of ALT[day]||[]){const s=past.find(x=>grp.filter(id=>did(x,id)).length===1);
+    const last=s?grp.find(id=>did(s,id)):null,d=last?grp[(grp.indexOf(last)+1)%grp.length]:grp[0];
+    const order=grp.map(lname2).join(' → ');
+    due.set(d,last?`Your turn: last time (${nice(s.date)}) was ${lname2(last)}.`:`Takes turns: ${order}.`);
+    for(const o of grp)if(o!==d)skip.set(o,`Not today. Today it’s ${lname2(d)}. Order: ${order}.`)}
   if(day==='shoulders'){const s=past[0];
     if(s&&did(s,'military'))skip.set('military',`Every other shoulder day: you did it ${nice(s.date)}.`);
     else due.set('military',s?`Every other shoulder day: you skipped it ${nice(s.date)}, so it's on today.`:'Every other shoulder day.')}
