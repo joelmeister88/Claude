@@ -693,8 +693,8 @@ function chLabels(){$('#chTitle').textContent=CH+'-minute bench challenge';$('#c
 $('#chLen').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;if(tRun||tLeft!==CH*60&&tLeft>0){$('#pMsg').textContent='Reset the clock before changing the length.';return}
   CH=Math.max(5,Math.min(20,CH+(+b.dataset.d)));ls.set('sm-chmin',CH);tLeft=CH*60;drawClock();chLabels();$('#pMsg').textContent='';renderAll()});
 chLabels();
-function newPrac(){return {j:[],l:[],wj:'',wl:'',cur:{p:'j',r:0}}}
-if(!pdraft.cur)pdraft.cur={p:'j',r:0};
+function newPrac(){return {j:[],l:[],wj:'',wl:'',cur:{p:'l',r:0}}}
+if(!pdraft.cur||!pdraft.j.length&&!pdraft.l.length&&!pdraft.cur.r)pdraft.cur={p:'l',r:0};
 const other=p=>p==='j'?'l':'j';
 function elapsed(){return Math.max(0,CH*60-tLeft)}
 function rackCur(sw=true){const c=pdraft.cur;if(c.r>0){const w=num(pw(c.p));if(w>0)pdraft[c.p].push({w,r:c.r,t:elapsed()})}
