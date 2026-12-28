@@ -705,7 +705,7 @@ function renderLive(){const c=pdraft.cur,w=num(pw(c.p));$('#lvWho').textContent=
 /* per-set rep targets: beat each lifter's best pace (lb per minute) by about 3% */
 function pbOf(p){let b=null;for(const r of runs){const sets=r[p]||[];if(!sets.length)continue;const lb=sets.reduce((a,x)=>a+x.w*x.r,0),rt=lb/runMin(r);if(!b||rt>b.rt)b={r,rt,sets}}return b}
 function planFor(p){const pb=pbOf(p),w=num(pw(p));if(!pb||!w)return null;
-  const shape=pb.sets.map(x=>x.r),N=Math.max(1,Math.round(shape.length/runMin(pb.r)*CH));
+  const w0=pb.sets[0].w,core=pb.sets.filter(x=>x.w>=w0*.95),shape=(core.length>1?core:pb.sets).map(x=>x.r),N=Math.max(1,Math.round(shape.length/runMin(pb.r)*CH));
   const at=i=>{const x=N>1?i*(shape.length-1)/(N-1):0,a=Math.floor(x),f=x-a;return shape[a]*(1-f)+shape[Math.min(a+1,shape.length-1)]*f};
   const sh=Array.from({length:N},(_,i)=>at(i)),targetLb=Math.ceil(pb.rt*CH*1.03/50)*50;
   const done=pdraft[p],doneLb=done.reduce((a,x)=>a+x.w*x.r,0),k=done.length,tail=sh.slice(k);
