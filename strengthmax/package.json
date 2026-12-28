@@ -1,0 +1,9 @@
+{
+  "name": "strengthmax",
+  "private": true,
+  "description": "StrengthMax: shared workout tracker for a two-person lifting rotation",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "pg": "^8.13.1" }
+}
