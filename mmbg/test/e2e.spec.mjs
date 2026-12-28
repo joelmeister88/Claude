@@ -40,6 +40,7 @@ async function step(x) {
   else if (L('power').some(a => v.you.active.includes(a.robot))) await use(L('power').find(a => v.you.active.includes(a.robot)).robot, 'Give a power');
   else if (L('defend').length && !x.defended) { x.defended = 1; await use(L('defend')[0].robot, 'Defend') }
   else if (L('attack').length) await use(L('attack')[0].robot, 'Attack');
+  else if (L('defy').length) await use('proto-man', 'Defiance');
   else await p.click('#bar button:has-text("End turn")');
   await settle(p); return true;
 }

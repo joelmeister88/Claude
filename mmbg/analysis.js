@@ -21,7 +21,7 @@ function analyze(games) {
       if (e.type == 'deal') e.teams.forEach((x, p) => x.forEach(id => joined(id, p)));
       if (e.type == 'offense') { closeAttack(); atk = e.robot; r.off++ }
       if (e.type == 'defense') r.def++;
-      if (e.type == 'hit') { t.hits++; if (e.plus && e.plus.weakness) t.weaknessHits++; if (['threshold', 'dodged', 'braced', 'deflected', 'blocked'].includes(e.result) && R[e.target]) R[e.target].ignored++ }
+      if (e.type == 'hit') { t.hits++; if (e.plus && e.plus.weakness) t.weaknessHits++; if (['threshold', 'dodged', 'braced', 'deflected', 'blocked', 'absorbed', 'lastLight'].includes(e.result) && R[e.target]) R[e.target].ignored++ }
       if (e.type == 'heal' && R[e.by]) R[e.by].healed += e.n;
       if (e.type == 'damage') {
         r.taken += e.lost;

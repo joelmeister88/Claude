@@ -80,7 +80,7 @@ function card(id,o={}){
 }
 const targetsOf=a=>a.targets||[a.target||a.to];
 const ordered=a=>a.type=='attack'&&UNEVEN[a.ability];
-const UNEVEN={'bomb-man':1,'drill-man':1};
+const UNEVEN={'bomb-man':1,'dust-man':1,'napalm-man':1,'drill-man':1};
 const fits=(a,sel)=>{const t=targetsOf(a);return sel.every(x=>t.includes(x))&&(!sel.length||!ordered(a)||t[0]==sel[0])};
 function start(list,prompt){ // choose targets one tap at a time until only one move fits
   if(!list.length)return;if(list.length==1)return act(list[0]);
@@ -93,18 +93,19 @@ function tap(id){
 // ---------- screens ----------
 function home(){
   put($('#bar'),'');
-  put($('#app'),`<h1>Megaman Battle Game</h1><p class="dim">Defeat 8 of your opponent's robot masters.</p><label for="nm">Your name</label><input id="nm" maxlength="12" autocomplete="nickname" value="${esc(mem.get('name'))}">`+
+  put($('#app'),`<h1>Megaman Battle Game</h1><p class="dim">Be the first to defeat 3 of your opponent's robot masters.</p><label for="nm">Your name</label><input id="nm" maxlength="12" autocomplete="nickname" value="${esc(mem.get('name'))}">`+
   (invite?`<p style="margin-top:16px">${host?esc(host)+' invited you to game ':'Game '}<b>${esc(invite)}</b></p><button class="b go wide" data-a="join">Join game</button><button class="b wide" data-a="home">Start a different game</button>`:
   `<button class="b go wide" style="margin-top:16px" data-a="create" data-m="friend">Play a friend<small>Get a link to send them</small></button><button class="b wide" data-a="create" data-m="bot">Play the computer<small>For testing on your own</small></button>
   <label for="cd">Have a game code?</label><div class="row" style="flex-wrap:nowrap"><input id="cd" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD"><button class="b" data-a="code">Join</button></div><p style="margin-top:22px"><a href="/stats" style="color:var(--dim)">Balance numbers</a></p>`));
 }
-const PHASE={draw:'Roll for a card, or skip',main:'Tap a robot to use it',abilities:'Attack with a different robot, or end your turn'};
-const PICK={replace:'Choose a robot to take the empty spot',recruit:'Choose a new robot for your bench',honor:'Choose who gets Honor: +20 damage',steam:'Steam Power: choose who gets a power card'};
+const PHASE={more:'Attack again with another robot, or end your turn',draw:'Roll for a card, or skip',main:'Tap a robot to use it',abilities:'Attack with a different robot, or end your turn'};
+const PICK={zap:'Negative Field: choose who loses a power card',pull:'Magnetized Pull: choose which robot goes to the bench',replace:'Choose a robot to take the empty spot',recruit:'Choose a new robot for your bench',honor:'Choose who gets Honor: +20 damage',steam:'Steam Power: choose who gets a power card'};
 function prompt(){
   const mine=V.waiting.includes(V.me),foe=esc(V.foe.name);
   if(V.phase=='over')return V.winner==null?'The game is a draw':V.winner==V.me?'You win!':foe+' wins';
   if(mode)return mode.prompt+(mode.sel.length?` (${mode.sel.length} chosen)`:'');
   if(!mine)return V.choice?foe+' is choosing a robot':foe+"'s turn";
+  if(V.used&&V.used.forced)return 'Proto Man rolled a 6: he must attack';
   return V.choice?PICK[V.choice.type]:PHASE[V.phase];
 }
 const pips=p=>`<span class="pips" aria-hidden="true">${'●'.repeat(p.trophies.length)}${'○'.repeat(Math.max(0,V.goal-p.trophies.length))}</span> ${p.trophies.length}/${V.goal}`;
@@ -145,12 +146,13 @@ function robot(id){
   open=id;menu=[];const c=C[id],r=V.robots[id]||{hp:c.hp,power:0,fx:[]},mine=V.you.active.includes(id)||V.you.bench.includes(id);
   const L=V.legal.filter(a=>a.robot==id),add=(label,sub,list,prompt,by)=>{if(list.length){menu.push({list,prompt,by});return `<button class="b wide" data-a="use" data-i="${menu.length-1}">${esc(label)}${sub?`<small>${esc(sub)}</small>`:''}</button>`}return ''};
   let h='';const T=t=>L.filter(a=>a.type==t);
-  h+=add('Pick '+c.name,'',T('draft'),'');for(const t of['replace','recruit','honor','steam'])h+=add('Choose '+c.name,'',T(t),'');
+  h+=add('Pick '+c.name,'',T('draft'),'');for(const t of['replace','recruit','honor','steam','zap','pull'])h+=add('Choose '+c.name,'',T(t),'');
   h+=add('Give a power card',r.power+' of 2 attached',T('power'),'');
   h+=add('Put '+c.passive.name+' on a robot','',T('place'),'Choose who gets '+c.passive.name);
-  h+=add('Defend: '+c.defensive.name,c.defensive.text+' After this you can only attack or end your turn.',T('defend'),'Choose who '+c.defensive.name+' is for');
+  h+=add('Defiance: roll the dice','1-5 uses Proto Shield, 6 uses Proto Shot. After this you can only use abilities or end your turn.',T('defy'),'');
+  h+=add('Defend: '+c.defensive.name,c.defensive.text+' After this you can only use abilities or end your turn.',T('defend'),'Choose who '+c.defensive.name+' is for');
   const groups={};for(const a of T('attack'))(groups[a.ability+'|'+(a.option||'')]??=[]).push(a);
-  for(const[k,list]of Object.entries(groups)){const[ab,op]=k.split('|'),o=C[ab].offensive;h+=add('Attack: '+o.name+(op=='acid'?' with Acid Rain':op=='gamble'?', flip for it':'')+(ab!=id?` (from ${nm(ab)})`:''),op=='acid'?'20 damage to each enemy, 10 to each of your active robots.':op=='gamble'?'Heads: 60 damage. Tails: Crash Man takes 50.':o.text+' Attacking ends your turn.',list,UNEVEN[ab]?'Choose who takes the biggest hit first':'Choose a target',id)}
+  for(const[k,list]of Object.entries(groups)){const[ab,op]=k.split('|'),o=C[ab].offensive;h+=add('Attack: '+o.name+(op=='acid'?' with Acid Rain':op=='gamble'?', flip for it':'')+(ab!=id?` (from ${nm(ab)})`:''),op=='acid'?'20 damage to each enemy, 10 to each of your active robots.':op=='gamble'?'Heads: 60 damage. Tails: Crash Man takes 50.':o.text+(V.you.active.includes('napalm-man')?'':' Attacking ends your turn.'),list,UNEVEN[ab]?'Choose who takes the biggest hit first':'Choose a target',id)}
   h+=add('Switch out',r.power&&id!='top-man'?'Loses its power cards':'Keeps its power cards',T('switch').filter(a=>!a.jet),'Choose who comes in');h+=add('Switch out with Jet Propulsion','Discard a card to keep its power cards',T('switch').filter(a=>a.jet),'Choose who comes in');
   const why=mine&&V.you.active.includes(id)&&V.waiting.includes(V.me)&&['main','abilities'].includes(V.phase)&&!T('attack').length&&r.power<c.offensive.cost?`<p class="dim">Needs ${c.offensive.cost} power to attack; has ${r.power}.</p>`:'';
   const cost=n=>'⚡'.repeat(n);

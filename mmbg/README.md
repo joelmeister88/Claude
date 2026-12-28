@@ -16,7 +16,7 @@ If Playwright's own browser isn't installed, set `CHROMIUM` to a Chrome or Chrom
 
 ## Files
 
-- `data/robots.json`: all 52 robots, V1.4 wording with spelling fixed. `playable` marks the 26 in the game; `note` is how the app reads unclear text.
+- `data/robots.json`: all 52 robots, V1.4 wording with spelling fixed. `playable` marks the 42 in the game; `note` is how the app reads unclear text.
 - `mechanics.js`: what each playable robot does, as data. `engine.js`: the rules. No networking; the same seed and moves always give the same game.
 - `bot.js`: the computer player. `sim.js`: many bot games. `analysis.js`: balance numbers.
 - `server.js`, `store.js`, `stats-page.js`: games, records and the `/stats` page. `public/index.html`: the phone page.
@@ -33,42 +33,43 @@ Change `RULES` in `engine.js` whenever a rule or robot number changes. `/stats` 
 
 ## Decided by Joel
 
-Two phones online, plus a computer opponent for testing. No item or assist cards yet. Weakness is +10 damage. Start fresh.
+**The first player to defeat 3 robots wins** (the printed rules say 8). Two phones online, plus a computer opponent for testing. No item or assist cards yet. Weakness is +10 damage. Start fresh.
 
-## Rule choices for Joel to confirm
+## Rule choices, confirmed by Joel
 
-The rules didn't settle these, so the app picks one. Each is easy to change.
+The written rules didn't settle these.
 
 1. **Order of an attack:** dodge and coin flips, then doubling, then bonuses (weakness included), then Wood Man's 40+ check, then reductions, then damage, then reactive damage.
 2. **"Next turn"** effects last until the end of the opponent's next turn. Switching a robot out ends everything on it.
-3. **Placed passives** (Disable, Light Flash, Crystal Gaze, Penetrate, Surf, Grounded, Cracking Skulls) can move once per turn, and end when either robot leaves the active line.
-4. **Rolled passives** (Immolation, Steam Power) happen once, at the start of your turn.
+3. **Placed passives** (Disable, Light Flash, Crystal Gaze, Penetrate, Surf, Grounded, Cracking Skulls, Well Oiled, Ice Cold) can move once per turn, and end when either robot leaves the active line.
+4. **Rolled passives** (Immolation, Steam Power, Negative Field, Vacuum, Overconfidence) happen once, at the start of your turn.
 5. **Turn order:** draw, then power, switching and placing in any order, then one defense, then one attack. The attack ends the turn.
 6. **First turn:** the starting player may attack. They are whoever drafted second.
 7. **Power cards** stay attached after use unless the card says to discard.
 8. **Deck:** 40 power cards, since there are no other cards yet.
 9. **Replacements:** if the robot pile runs out, you get no new robot but keep playing.
-10. **Self-inflicted defeats** (Crash Man's recoil, Acid Rain) still give the opponent a trophy. If both players reach 8 at once, the player whose turn it is wins.
+10. **Self-inflicted defeats** (Crash Man's recoil, Acid Rain) still give the opponent a trophy. If both players reach 3 at once, the player whose turn it is wins.
 11. **Reactive damage** ignores bonuses, weakness and reductions.
 12. **Turn limit:** 200 turns is a draw.
 
 Readings of single robots are in each robot's `note`, shown in the game as "How this app plays it".
+
+The readings of the 16 robots added in rules 0.2 (Proto Man, Ice Man, Elec Man, Time Man, Oil Man, Needle Man, Magnet Man, Bright Man, Pharaoh Man, Ring Man, Dust Man, Stone Man, Gyro Man, Star Man, Napalm Man, Blizzard Man) are new and not yet confirmed. The main one: Napalm Man allows 2 defensive and 1 offensive, or 1 defensive and 2 offensive.
 
 ## Robots still to add
 
 - **Need assist cards:** Gravity Man, Wind Man.
 - **Need the "other player chooses" step during an attack:** Air Man, Guts Man, Snake Man, Shadow Man, Gemini Man, Knight Man, Centaur Man.
 - **Missing a type:** Bass.
-- **Ready to build once the choices above are confirmed:** Proto Man, Ice Man, Elec Man, Time Man, Oil Man, Needle Man, Magnet Man, Bright Man, Pharaoh Man, Ring Man, Dust Man, Stone Man, Gyro Man, Star Man, Napalm Man, Blizzard Man.
 
-## First balance numbers (rules 0.1, 1,000 computer games)
+## Balance numbers (rules 0.2, 1,000 computer games)
 
-These come from a simple computer player with randomly drafted teams, so treat them as hints until people have played. Win % is for teams that started with the robot, and is accurate to about 4 points either way.
+These come from a simple computer player with randomly drafted teams, so treat them as hints until people have played. Win % is for teams that started with the robot, and is accurate to about 5 points either way.
 
-- Going first is fair: 50.6% wins.
-- Games are long: 76 turns on average (38 each), from 29 to 141.
-- **Hands run dry:** 70% of turns end with no cards in hand. Rolling to draw only pays off with an empty hand, where it gives half a card on average.
-- Strongest: Wood Man 62%, Plant Man 59%, Hard Man 58%. Weakest: Toad Man 41%, Crash Man 41%, Cut Man 43%.
-- Crystal Man looked worrying on paper but wins 50%: he is defeated about three times for every robot he defeats.
-- Weakness: average length was 82 turns with no bonus, 76 with +10 and 70 with +20.
+- **Stone Man is far too strong:** 75.5% wins. 200 HP, 50 damage and immunity to debuffs on one card.
+- Next: Wood Man 59%, Mega Man 58%, Yamato Man 58%, Charge Man 58%. Lowest: Crash Man 41%, Oil Man 43%.
+- Games to 3 average 26 turns (13 each), from 9 to 67. Games to 8 averaged 76 with the first 26 robots.
+- The starting player wins 54%.
+- Hands still run dry: 56% of turns end with no cards (70% in games to 8).
+- In a short game most of the bench never plays, so rarely used robots drift toward 50% whatever their strength.
 - Spark Man's Static swaps one card for another, so it does nothing while every card is a power card.
