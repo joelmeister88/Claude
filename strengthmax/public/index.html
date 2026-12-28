@@ -139,6 +139,8 @@ body.resting main{padding-bottom:110px}
 .bigrep small{font:500 15px Inter,sans-serif;opacity:.85;margin-top:6px}
 .bigrep:active{transform:scale(.98)}
 .pace{font-weight:600;margin-top:10px}
+.lvtarget{font:600 18px Inter,sans-serif;margin-top:8px;color:var(--acc2)}
+.pplan{font-size:14px;margin:0 0 8px;color:var(--ink)}
 .pace.ahead{color:var(--good)}
 .pace.behind{color:var(--acc2)}
 .en{gap:6px;margin:6px 0}
@@ -214,7 +216,8 @@ body.resting main{padding-bottom:110px}
     </div>
     <div class="card live" id="live">
       <div class="row" style="justify-content:space-between"><div><div class="note">Up now</div><div class="lvwho" id="lvWho">Joel</div></div><button class="btn" id="lvSwitch">Switch lifter</button></div>
-      <button class="bigrep" id="lvRep" data-p="j" aria-label="Add one rep"><span id="lvCount">0</span><small>tap once per rep</small></button>
+      <div class="lvtarget" id="lvTarget" aria-live="polite"></div>
+      <button class="bigrep" id="lvRep" data-p="j" aria-label="Add one rep"><span id="lvCount">0</span><small id="lvSmall">tap once per rep</small></button>
       <div class="row"><button class="btn" id="lvUndo">−1 rep</button><button class="btn main" id="lvRack" style="flex:1">Rack it</button></div>
       <div class="pace" id="lvPace" aria-live="polite"></div>
     </div>
@@ -454,7 +457,7 @@ $('#tStart').addEventListener('click',()=>{try{actx??=new (window.AudioContext||
 $('#tReset').addEventListener('click',()=>{clearInterval(tRun);tRun=null;tLeft=CH*60;$('#tStart').textContent='Start';drawClock()});
 function pw(p){return pdraft['w'+p]!==''&&pdraft['w'+p]!==undefined?pdraft['w'+p]:String(num(tgt('practice',p))||'')}
 function renderPrac(){
-  $('#pracDuo').innerHTML=P.map(p=>`<div class="card"><div class="who ${p}" style="border:0;grid-template-columns:62px minmax(0,1fr)"><b>${NAME[p]}</b><input id="pw-${p}" inputmode="numeric" aria-label="${NAME[p]} bar weight" value="${esc(pw(p))}"></div><div class="note" id="pp-${p}" style="margin:-4px 0 8px"></div>
+  $('#pracDuo').innerHTML=P.map(p=>`<div class="card"><div class="who ${p}" style="border:0;grid-template-columns:62px minmax(0,1fr)"><b>${NAME[p]}</b><input id="pw-${p}" inputmode="numeric" aria-label="${NAME[p]} bar weight" value="${esc(pw(p))}"></div><div class="note" id="pp-${p}" style="margin:-4px 0 8px"></div><div class="pplan" id="pplan-${p}"></div>
     <div class="row"><input id="pr-${p}" inputmode="numeric" pattern="[0-9]*" placeholder="reps" aria-label="${NAME[p]} reps this set" style="flex:1;max-width:140px"><button class="btn main" data-addset="${p}">Add set</button></div>
     <div class="chips" id="pc-${p}"></div><div class="note" id="ps-${p}"></div></div>`).join('');
   for(const p of P)renderChips(p);renderPTot();updPracPlates();renderLive()}
@@ -698,7 +701,27 @@ function rackCur(sw=true){const c=pdraft.cur;if(c.r>0){const w=num(pw(c.p));if(w
   if(sw)c.p=other(c.p);c.r=0;ls.set('bdt-prac',pdraft);for(const p of P)renderChips(p);renderPTot();renderLive()}
 function liveTimeUp(){if(pdraft.cur.r>0)rackCur(false)}
 function renderLive(){const c=pdraft.cur,w=num(pw(c.p));$('#lvWho').textContent=`${NAME[c.p]} · ${w?w+' lb':'set a weight below'}`;
-  $('#lvCount').textContent=c.r;$('#lvRep').dataset.p=c.p;$('#lvRack').textContent=`Rack it · ${NAME[other(c.p)]}’s turn`;$('#lvSwitch').disabled=c.r>0;$('#lvUndo').disabled=c.r<=0;renderPace()}
+  $('#lvCount').textContent=c.r;$('#lvRep').dataset.p=c.p;$('#lvRack').textContent=`Rack it · ${NAME[other(c.p)]}’s turn`;$('#lvSwitch').disabled=c.r>0;$('#lvUndo').disabled=c.r<=0;renderTargets();renderPace()}
+/* per-set rep targets: beat each lifter's best pace (lb per minute) by about 3% */
+function pbOf(p){let b=null;for(const r of runs){const sets=r[p]||[];if(!sets.length)continue;const lb=sets.reduce((a,x)=>a+x.w*x.r,0),rt=lb/runMin(r);if(!b||rt>b.rt)b={r,rt,sets}}return b}
+function planFor(p){const pb=pbOf(p),w=num(pw(p));if(!pb||!w)return null;
+  const shape=pb.sets.map(x=>x.r),N=Math.max(1,Math.round(shape.length/runMin(pb.r)*CH));
+  const at=i=>{const x=N>1?i*(shape.length-1)/(N-1):0,a=Math.floor(x),f=x-a;return shape[a]*(1-f)+shape[Math.min(a+1,shape.length-1)]*f};
+  const sh=Array.from({length:N},(_,i)=>at(i)),targetLb=Math.ceil(pb.rt*CH*1.03/50)*50;
+  const done=pdraft[p],doneLb=done.reduce((a,x)=>a+x.w*x.r,0),k=done.length,tail=sh.slice(k);
+  if(!tail.length||doneLb>=targetLb)return {targetLb,pb,plan:[],k,doneLb};
+  const need=Math.ceil((targetLb-doneLb)/w),sum=tail.reduce((a,b)=>a+b,0);
+  const ex=tail.map(v=>v/sum*need),plan=ex.map(v=>Math.max(1,Math.floor(v)));let diff=need-plan.reduce((a,b)=>a+b,0);
+  const ord=ex.map((v,i)=>[v-Math.floor(v),i]).sort((x,y)=>y[0]-x[0]);for(let i=0;diff>0;i++){plan[ord[i%ord.length][1]]++;diff--}
+  if(plan.length>2){const head=plan.slice(0,-1).sort((x,y)=>y-x);plan.splice(0,head.length,...head)}
+  return {targetLb,pb,plan,k,doneLb}}
+function renderTargets(){const c=pdraft.cur;
+  for(const p of P){const el=$('#pplan-'+p);if(!el)continue;const pl=planFor(p);
+    if(!pl){el.textContent=pbOf(p)?'':'No personal best yet. Go steady and stop each set about 2 reps before failure.';continue}
+    el.textContent=pl.plan.length?`${pl.k?'Rest of your plan':'Your plan for '+CH+' min'}: ${pl.plan.join(', ')} reps. That's ${fmt(pl.targetLb)} lb, which beats your best pace of ${fmt(pl.pb.rt)} lb/min.`:`Plan done (${fmt(pl.doneLb)} lb). Every extra rep is a bonus.`}
+  const pl=planFor(c.p),t=pl?.plan[0];
+  $('#lvTarget').textContent=t?`Target this set: ${t} reps`:(pl?'Plan done: every extra rep is a bonus':'');
+  $('#lvSmall').textContent=t?(c.r>=t?'target hit · keep going if it’s there':`target ${t} · tap once per rep`):'tap once per rep'}
 function renderPace(){const b=bestRun(),c=pdraft.cur,now=pTotal()+c.r*num(pw(c.p)),el=$('#lvPace');
   if(!b){el.textContent=fmt(now)+' lb so far.';el.className='pace';return}
   if(!tRun&&tLeft===CH*60){el.textContent=`Record pace: ${fmt(rate(b))} lb/min, which is ${fmt(rate(b)*CH)} lb over ${CH} minutes. Pace shows once the clock starts.`;el.className='pace';return}
@@ -706,7 +729,7 @@ function renderPace(){const b=bestRun(),c=pdraft.cur,now=pTotal()+c.r*num(pw(c.p
   const exp=timed&&runMin(b)===CH?sets.filter(x=>x.t<=e).reduce((a,x)=>a+x.w*x.r,0):rate(b)*e/60,d=now-exp;
   el.textContent=`${fmt(now)} lb · ${d>=0?'ahead of':'behind'} record pace by ${fmt(Math.abs(d))} lb`;el.className='pace '+(d>=0?'ahead':'behind')}
 setInterval(()=>{if(tRun)renderPace()},1000);
-$('#lvRep').addEventListener('click',()=>{pdraft.cur.r++;ls.set('bdt-prac',pdraft);try{navigator.vibrate?.(15)}catch(e){}renderLive()});
+$('#lvRep').addEventListener('click',()=>{const c=pdraft.cur;c.r++;ls.set('bdt-prac',pdraft);const t=planFor(c.p)?.plan[0];try{navigator.vibrate?.(t&&c.r===t?[60,40,60]:15)}catch(e){}renderLive()});
 $('#lvUndo').addEventListener('click',()=>{if(pdraft.cur.r>0){pdraft.cur.r--;ls.set('bdt-prac',pdraft);renderLive()}});
 $('#lvRack').addEventListener('click',()=>rackCur(true));
 $('#lvSwitch').addEventListener('click',()=>{if(pdraft.cur.r>0)return;pdraft.cur.p=other(pdraft.cur.p);ls.set('bdt-prac',pdraft);renderLive()});
