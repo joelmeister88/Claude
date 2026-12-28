@@ -241,7 +241,7 @@ const EX = [
   {id:'onearm',day:'back',name:'Single-arm dumbbell rows',sets:3,lo:10,hi:12,inc:5,tip:'Log one side; reps per side'},
   {id:'cablerow',day:'back',name:'Cable rows',sets:3,lo:10,hi:15,inc:10,opt:true},
   {id:'facepull',day:'back',name:'Face pulls',sets:3,lo:15,hi:20,inc:10},
-  {id:'military',day:'shoulders',name:'Military press',sets:3,lo:8,hi:10,inc:10,tip:'Every other shoulder day'},
+  {id:'military',day:'shoulders',name:'Military press',sets:3,lo:8,hi:10,inc:5,tip:'Every other shoulder day'},
   {id:'bbcurl',day:'shoulders',name:'Barbell curls',sets:3,lo:8,hi:12,inc:5},
   {id:'laterals',day:'shoulders',name:'Cable laterals (one arm)',sets:3,lo:12,hi:15,inc:5},
   {id:'flaps',day:'shoulders',name:'Seated dumbbell flaps',sets:3,lo:15,hi:15,inc:5},
@@ -265,7 +265,7 @@ let db=null, targets={}, sessions=[], runs=[], loaded={t:false,s:false,r:false};
 let draft = ls.get('bdt-draft',{day:null,v:{},note:''});
 let pdraft = ls.get('bdt-prac',{j:[],l:[],wj:'',wl:''});
 
-function bump(w,inc){const m=/^\s*(\d+(?:\.\d+)?)(.*)$/.exec(String(w??''));if(!m||!inc)return String(w??'');return (Math.round((+m[1]+inc)*10)/10)+m[2]}
+function bump(w,inc){const m=/^\s*(\d+(?:\.\d+)?)(.*)$/.exec(String(w??''));if(!m||!inc)return String(w??'');const step=/^\s*p(lates?)?\b/i.test(m[2])?1:inc;return (Math.round((+m[1]+step)*10)/10)+m[2]}
 function nextT(ex,w,reps){const r=reps.filter(x=>x>0);if(!String(w).trim()||!r.length)return null;const top=r.length>=ex.sets&&r.every(x=>x>=ex.hi);return top?bump(w,ex.inc):String(w)}
 function num(w){const m=/^\s*(\d+(?:\.\d+)?)/.exec(String(w??''));return m?+m[1]:0}
 function status(msg){const s=$('#status');s.textContent=msg||'';s.hidden=!msg}
