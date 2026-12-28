@@ -163,6 +163,11 @@ body.resting main{padding-bottom:110px}
 .wt .wclock{font:700 40px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;min-width:5.2ch}
 .wt.late .wclock{color:var(--acc2)}
 .wt .wmsg{flex:1 1 100%;font-size:14px;color:var(--mute)}
+.inst{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:70;background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:15px;line-height:1.4}
+.inst b{display:block;font:700 17px Outfit,sans-serif;margin-bottom:4px}
+.inst .row{margin-top:10px;gap:8px}
+.inst .btn{background:var(--acc);border-color:var(--acc);color:#1b0d00;font-weight:600;text-decoration:none;display:inline-flex;align-items:center}
+.inst .btn.ghost{background:none;border-color:rgba(127,127,127,.5);color:var(--bg)}
 .login{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--bg);padding:24px}
 .login form{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;max-width:380px;width:100%}
 .login h2{font-size:30px;margin-bottom:6px}
@@ -933,6 +938,27 @@ async function start(){if(!db){db=makeDb();
   if(!started){started=true;setInterval(()=>{if(document.visibilityState==='visible'&&$('#login').hidden)db.refresh().catch(()=>{})},20000);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#login').hidden)db.refresh().catch(()=>{})})}}
 start();
+/* ===== install help ===== */
+(function(){const ua=navigator.userAgent||'',inApp=/FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger|Instagram|Snapchat|Line\/|wv\)/i.test(ua),
+  ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/i.test(ua),
+  standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(standalone||!(ios||android))return;
+  let deferred=null;const box=document.createElement('div');box.className='inst';box.setAttribute('role','dialog');box.setAttribute('aria-label','Install StrengthMax');box.hidden=true;document.body.appendChild(box);
+  const later=()=>{ls.set('sm-inst-later',Date.now());box.hidden=true};
+  function show(){if(!inApp&&Date.now()-(ls.get('sm-inst-later',0)||0)<3*864e5)return;
+    if(inApp){const url=location.href;
+      box.innerHTML=android
+        ?`<b>Open in Chrome to install</b>You're in Messenger's built-in browser, which can't install apps. Tap <b style="display:inline;font:inherit;font-weight:700">⋮</b> at the top right and choose <b style="display:inline;font:inherit;font-weight:700">Open in Chrome</b>, or tap the button.<div class="row"><a class="btn" id="instChrome" href="intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a><button class="btn ghost" id="instCopy">Copy link</button></div>`
+        :`<b>Open in Safari to install</b>You're in Messenger's built-in browser, which can't install apps. Tap <b style="display:inline;font:inherit;font-weight:700">···</b> or the compass at the bottom and choose <b style="display:inline;font:inherit;font-weight:700">Open in Safari</b>. Or copy the link and paste it into Safari.<div class="row"><button class="btn" id="instCopy">Copy link</button></div>`;
+      box.hidden=false;
+      $('#instCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(url);$('#instCopy').textContent='Copied'}catch(e){prompt('Copy this link:',url)}});return}
+    if(android&&deferred){box.innerHTML=`<b>Put StrengthMax on your home screen</b>It opens full screen like a normal app.<div class="row"><button class="btn" id="instGo">Install app</button><button class="btn ghost" id="instLater">Not now</button></div>`;
+      box.hidden=false;$('#instGo').addEventListener('click',async()=>{box.hidden=true;deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null});$('#instLater').addEventListener('click',later);return}
+    if(ios){box.innerHTML=`<b>Put StrengthMax on your home screen</b>In Safari, tap the Share button <span aria-hidden="true">(□↑)</span>, then <b style="display:inline;font:inherit;font-weight:700">Add to Home Screen</b>.<div class="row"><button class="btn ghost" id="instLater">Got it</button></div>`;
+      box.hidden=false;$('#instLater').addEventListener('click',later)}}
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;show()});
+  window.addEventListener('appinstalled',()=>{box.hidden=true});
+  setTimeout(show,inApp?300:2500)})();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 }
 </script>
