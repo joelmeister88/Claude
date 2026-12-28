@@ -1,4 +1,0 @@
-node_modules/
-# the parent folder ignores every data/ folder; robots.json belongs in git, game records do not
-!data/
-data/games/
